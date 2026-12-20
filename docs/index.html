@@ -58,7 +58,7 @@
   .card h2 { margin-top:0; color:var(--c); font-weight:400; letter-spacing:.2em; }
   code { background:#0a2236; padding:2px 6px; border-radius:4px; color:#9fe8ff; }
   a { color:var(--c); }
-  video { display:none; }
+  .boot { font-size:18px; padding:14px 28px; margin-top:8px; }
   #camView { width:100%; border-radius:8px; display:none; background:#000; margin-bottom:6px; transform:scaleX(-1); }
   .controls label.off { opacity:.45; }
   .awake .ring.r1 { border-color:#5df2a4; opacity:.6; }
@@ -81,14 +81,11 @@
     <div class="controls">
       <label title="Jarvis listens through your laptop's microphone, so it hears you in any tab or app"><input type="checkbox" id="bgVoice" checked> Background listening (any tab)</label>
       <label title="Every command includes a webcam photo and a screenshot"><input type="checkbox" id="vision" checked> Vision (camera + screen)</label>
-      <label id="wakeLabel" title="Used only when background listening is off"><input type="checkbox" id="wake" checked> Listen in this tab</label>
       <label><input type="checkbox" id="voiceOn" checked> Speak replies</label>
-      <label>Language <select id="lang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी / Hinglish</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label>
     </div>
     <div id="log"></div>
     <form id="form">
       <input type="text" id="text" placeholder="Speak, or type a command…" autocomplete="off">
-      <button type="button" id="camBtn" title="Show Jarvis something through your camera">Show</button>
       <button>Send</button>
     </form>
     <div class="controls"><span>Say “Jarvis, stop” to interrupt · after a reply, just keep talking for a few seconds</span><a href="#" id="unpair">Change pairing code</a></div>
@@ -102,7 +99,6 @@
 </div>
 
 <div id="overlay"><div class="card" id="card"></div></div>
-<video id="cam" autoplay playsinline muted></video>
 
 <script>
 // ---------------- connection ----------------
@@ -113,7 +109,7 @@ let TOKEN = LOCAL && !INJECTED.startsWith("__") ? INJECTED : localStorage.getIte
 let OWNER = "__OWNER__".startsWith("__") ? "sir" : "__OWNER__";
 const $ = id => document.getElementById(id);
 const reactor = $("reactor"), statusEl = $("status"), log = $("log");
-let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0, firstPoll = true;
+let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0, activated = false, stream = null;
 let senses = {}, serverListening = false, state = "";
 
 function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
@@ -145,13 +141,20 @@ async function connect() {
   try {
     const p = await api("/api/ping");
     OWNER = p.owner; online = true; overlay("");
+    if (!lastEvent) lastEvent = p.last_event || 0;
     applySenses(p.senses);
     refresh();
-    if (!connect.greeted) {
-      connect.greeted = true;
-      const h = new Date().getHours();
-      const hello = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, ${OWNER}. All systems are online.`;
-      add("jarvis", hello); say(hello);
+    openStream();
+    if (!activated) {   // Chrome only lets a page talk after one click
+      overlay(`<h2>J.A.R.V.I.S.</h2><p>Core online. Click once to give Jarvis his voice.</p>
+        <button class="boot" id="bootBtn">Activate J.A.R.V.I.S.</button>
+        <p class="sub" style="color:#6b8ca3">Keep this tab open (it can stay in the background).</p>`);
+      $("bootBtn").onclick = () => {
+        activated = true; overlay("");
+        const h = new Date().getHours();
+        const hello = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"} ${OWNER}. Saare systems online hain.`;
+        add("jarvis", hello); say(hello);
+      };
     }
   } catch (e) {
     online = false; reactor.classList.add("offline");
@@ -166,9 +169,8 @@ function applySenses(s) {
   $("bgVoice").checked = !!s.voice_on;
   $("vision").checked = !!s.vision;
   serverListening = !!s.voice;
-  $("wakeLabel").classList.toggle("off", serverListening);
   if (serverListening) stopBrowserMic();
-  else if ($("wake").checked) startBrowserMic();
+  else startBrowserMic();   // fallback: this tab's mic, if the laptop mic isn't available
   $("eyesStatus").textContent = !s.vision ? "Vision off" :
     (s.camera_error ? s.camera_error : (s.camera ? "Watching you and your screen" : "Starting camera…"));
   if (!s.vision) $("camView").style.display = "none";
@@ -181,7 +183,6 @@ function idleText() {
 }
 $("bgVoice").onchange = async () => { try { applySenses(await api("/api/settings", {voice: $("bgVoice").checked})); } catch {} };
 $("vision").onchange = async () => { try { applySenses(await api("/api/settings", {vision: $("vision").checked})); } catch {} };
-$("wake").onchange = () => { if ($("wake").checked && !serverListening) startBrowserMic(); else stopBrowserMic(); setState(""); };
 
 // live camera preview
 setInterval(async () => {
@@ -232,52 +233,78 @@ async function refresh() {
 }
 setInterval(refresh, 8000);
 
-// events from the laptop: what it heard, its replies, proactive alerts
-setInterval(async () => {
-  if (!online) return;
-  try {
-    const ev = await api("/api/events?after=" + lastEvent);
-    for (const e of ev) {
-      lastEvent = Math.max(lastEvent, e.id);
-      if (firstPoll) continue;
-      if (e.kind === "heard") {
-        add("you", e.text); history.push({role: "user", content: e.text}); setState("thinking");
-      } else if (e.kind === "voice") {
-        if (e.you) add("you", e.you);
-        add("jarvis", e.reply); history.push({role: "assistant", content: e.reply});
-        if (e.pending && e.pending.length) { pending = e.pending; renderPending(); }
-        if (!e.spoken) await say(e.reply); else setState("speaking");
-      } else {
-        add("alert", e.text); history.push({role: "assistant", content: e.text});
-        if (!e.spoken) await say(e.text);
-      }
-      history = history.slice(-20);
-    }
-    firstPoll = false;
-  } catch {}
-}, 1200);
+// events from the laptop, pushed instantly (works while this tab is in the background)
+function openStream() {
+  if (stream) return;
+  stream = new EventSource(`${BASE}/api/stream?token=${encodeURIComponent(TOKEN)}&after=${lastEvent}`);
+  stream.onmessage = m => { try { handleEvent(JSON.parse(m.data)); } catch {} };
+  stream.onerror = () => { if (stream && stream.readyState === 2) { stream = null; setTimeout(() => online && openStream(), 3000); } };
+}
+function handleEvent(e) {
+  if (e.id <= lastEvent) return;
+  lastEvent = e.id;
+  if (e.kind === "heard") {
+    add("you", e.text); history.push({role: "user", content: e.text}); setState("thinking");
+  } else if (e.kind === "voice") {
+    if (e.you) add("you", e.you);
+    add("jarvis", e.reply); history.push({role: "assistant", content: e.reply});
+    if (e.pending && e.pending.length) { pending = e.pending; renderPending(); }
+    if (!e.spoken) say(e.reply); else setState("speaking");
+  } else if (e.kind === "hush") {
+    hush();
+  } else {
+    add("alert", e.text); history.push({role: "assistant", content: e.text});
+    if (!e.spoken) say(e.text);
+  }
+  history = history.slice(-20);
+}
 
-// ---------------- voice out (browser, used when the laptop isn't speaking) ----------------
-let voice = null;
+// ---------------- voice out: Chrome's natural Google Hindi voice (reads Hinglish well) ----------------
+let voice = null, sayToken = 0;
 function pickVoice() {
-  const vs = speechSynthesis.getVoices(), lang = $("lang").value;
-  if (lang.startsWith("hi")) { voice = vs.find(v => /hi-IN/i.test(v.lang)) || vs.find(v => /en-IN/i.test(v.lang)) || null; return; }
-  voice = vs.find(v => /en-GB/i.test(v.lang) && /daniel|george|ryan|arthur|male/i.test(v.name))
-       || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  const vs = speechSynthesis.getVoices();
+  voice = vs.find(v => /hi[-_]IN/i.test(v.lang) && /google/i.test(v.name))
+       || vs.find(v => /hi[-_]IN/i.test(v.lang))
+       || vs.find(v => /en[-_]IN/i.test(v.lang))
+       || vs.find(v => /^en/i.test(v.lang)) || null;
 }
 speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+function chunks(text) {   // Google voices cut off long sentences, so speak sentence by sentence
+  const parts = text.match(/[^.!?।]+[.!?।]*/g) || [text];
+  const out = [];
+  for (let p of parts) {
+    p = p.trim(); if (!p) continue;
+    while (p.length > 180) { const cut = p.lastIndexOf(" ", 180) > 60 ? p.lastIndexOf(" ", 180) : 180; out.push(p.slice(0, cut)); p = p.slice(cut).trim(); }
+    out.push(p);
+  }
+  return out;
+}
+function report(on) { if (online) api("/api/speaking", {on}).catch(() => {}); }
 function say(text) {
-  if (!$("voiceOn").checked) return Promise.resolve();
+  if (!$("voiceOn").checked || !text) return Promise.resolve();
+  if (!voice) pickVoice();
+  const my = ++sayToken;
+  speechSynthesis.cancel();
+  speaking = true; setState("speaking"); report(true);
   return new Promise(res => {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice; u.rate = 1.03; u.pitch = 0.9;
-    speaking = true; setState("speaking");
-    u.onend = u.onerror = () => { speaking = false; spokeUntil = Date.now(); awakeUntil = Date.now() + 12000; setState(busy ? "thinking" : ""); res(); };
-    speechSynthesis.speak(u);
+    const list = chunks(text);
+    const next = i => {
+      if (my !== sayToken) return res();
+      if (i >= list.length) {
+        speaking = false; spokeUntil = Date.now(); awakeUntil = Date.now() + 12000;
+        report(false); setState(busy ? "thinking" : ""); return res();
+      }
+      const u = new SpeechSynthesisUtterance(list[i]);
+      if (voice) { u.voice = voice; u.lang = voice.lang; }
+      u.rate = 1.0; u.pitch = 1.0;
+      u.onend = () => next(i + 1);
+      u.onerror = ev => { if (ev.error === "not-allowed") { activated = false; connect(); } next(i + 1); };
+      speechSynthesis.speak(u);
+    };
+    next(0);
   });
 }
-function hush() { speechSynthesis.cancel(); speaking = false; setState(""); }
+function hush() { sayToken++; speechSynthesis.cancel(); if (speaking) report(false); speaking = false; setState(""); }
 
 // ---------------- brain ----------------
 const YESW = /^\s*(yes|yeah|yep|haan|han|ha|ji|confirm|proceed|do it|go ahead|sure|ok(ay)?|approve|हाँ|हां|जी)\b/i;
@@ -316,20 +343,6 @@ async function decide(id, approve) {
 window.decide = decide;
 $("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; ask(t); };
 
-// "Show": with vision on, the laptop camera is already attached to every command
-$("camBtn").onclick = async () => {
-  const q = $("text").value || "What am I showing you?"; $("text").value = "";
-  if (senses.vision && senses.camera) return ask(q);
-  const v = $("cam");
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({video: {width: 1280}});
-    v.srcObject = stream; await new Promise(r => setTimeout(r, 900));
-    const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
-    c.getContext("2d").drawImage(v, 0, 0);
-    stream.getTracks().forEach(t => t.stop());
-    ask(q, [c.toDataURL("image/jpeg", 0.8)]);
-  } catch (e) { add("jarvis", "I couldn't access the camera: " + e.message); }
-};
 
 // ---------------- voice in: this tab's mic (fallback when background listening is off) ----------------
 const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश)/i;
@@ -344,7 +357,7 @@ function splitWake(t) {
 function startBrowserMic() {
   if (!SR || micOn || serverListening) return;
   micOn = true;
-  rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = true;
+  rec = new SR(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true;
   rec.onresult = e => {
     if (!buffer && !interim) bufferDuringSpeech = speaking || Date.now() - spokeUntil < 400;
     interim = "";
@@ -380,14 +393,9 @@ function heard(t, duringSpeech) {
   if (pending.length && (YESW.test(t) || NOW.test(t))) return ask(t);
   let cmd = splitWake(t);
   if (cmd === null) { if (Date.now() < awakeUntil) cmd = t; else return; }
-  if (cmd === "") { setState("listening"); say(`Yes, ${OWNER}?`); return; }
+  if (cmd === "") { setState("listening"); say(`Ji ${OWNER}?`); return; }
   ask(cmd);
 }
-$("lang").onchange = () => {
-  pickVoice();
-  api("/api/settings", {lang: $("lang").value}).then(applySenses).catch(() => {});
-  if (micOn) { stopBrowserMic(); startBrowserMic(); }
-};
 reactor.onclick = () => {
   hush();
   if (serverListening) { api("/api/settings", {awake: true}).then(applySenses).catch(() => {}); return; }
