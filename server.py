@@ -1,11 +1,12 @@
 """
-J.A.R.V.I.S. core — a voice-first laptop assistant powered by Claude.
+J.A.R.V.I.S. core — a voice-first laptop assistant powered by Google Gemini (free tier).
 
 Runs on YOUR laptop only (127.0.0.1). Two ways to open the interface:
   * http://127.0.0.1:8765                              (served by this file)
   * https://aayushkaushik512-debug.github.io/jarvis/   (live site, connects to this file)
 
-Start:  set ANTHROPIC_API_KEY, then  python server.py
+Get a FREE API key at https://aistudio.google.com/api-keys  (no card needed).
+Start:  set GEMINI_API_KEY, then  python server.py
 """
 import base64
 import datetime as dt
@@ -24,16 +25,18 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus
 
-import anthropic
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request
+from google import genai
+from google.genai import types
 
 # ----------------------------------------------------------------- settings
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
-MODEL = os.environ.get("JARVIS_MODEL", "claude-sonnet-5-5")
-THINKING_BUDGET = int(os.environ.get("JARVIS_THINKING_BUDGET", "2048"))  # deep thinking ON by default; 0 = off
+MODEL = os.environ.get("JARVIS_MODEL", "gemini-2.5-flash")
+THINKING_BUDGET = int(os.environ.get("JARVIS_THINKING_BUDGET", "2048"))  # Gemini thinking tokens; 0 = off, -1 = dynamic
 WEB_SEARCH = os.environ.get("JARVIS_WEB_SEARCH", "1") == "1"
 OWNER = os.environ.get("JARVIS_OWNER", "sir")
 LIVE_ORIGIN = os.environ.get("JARVIS_ALLOWED_ORIGIN", "https://aayushkaushik512-debug.github.io")
+API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 HOME = Path.home().resolve()
 DATA = HOME / "Jarvis"
@@ -51,7 +54,7 @@ TOKEN = TOKEN_FILE.read_text(encoding="utf-8").strip()  # pairing code for the l
 ALLOWED_ORIGINS = {f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}", LIVE_ORIGIN}
 
 app = Flask(__name__)
-client = anthropic.Anthropic()
+client = genai.Client(api_key=API_KEY) if API_KEY else None
 LOCK = threading.Lock()
 PENDING = {}            # actions waiting for the owner's "yes"
 EVENTS = []             # proactive alerts for the interface
@@ -156,17 +159,17 @@ def launch(args):
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=isinstance(args, str))
 
 
-def screenshot_block():
+def screenshot_part():
+    """Capture the screen as a Gemini image Part so the model can see it."""
     import mss
     from PIL import Image
     with mss.mss() as s:
         shot = s.grab(s.monitors[1])
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
-    img.thumbnail((1568, 1568))
+    img.thumbnail((1536, 1536))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=80)
-    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                        "data": base64.b64encode(buf.getvalue()).decode()}}
+    return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
 
 
 def press(key, times=1):
@@ -184,13 +187,17 @@ BLOCKED = re.compile(
 
 # ----------------------------------------------------------------- tools
 def T(name, desc, props=None, req=None):
-    return {"name": name, "description": desc,
-            "input_schema": {"type": "object", "properties": props or {}, "required": req or []}}
+    schema = {"type": "object", "properties": props or {}}
+    if req:
+        schema["required"] = req
+    return {"name": name, "description": desc, "input_schema": schema}
 
 
 S = {"type": "string"}
 TOOLS = [
     T("open_url", "Open a website in the browser.", {"url": S}, ["url"]),
+    T("research", "Search the web and return a concise answer with sources. Use for facts, news, papers and current info.",
+      {"query": S}, ["query"]),
     T("google_in_browser", "Open a Google search page in the browser for the owner to look at.", {"query": S}, ["query"]),
     T("youtube", "Open YouTube results for a video or song.", {"query": S}, ["query"]),
     T("open_app", "Launch an installed application by name (e.g. 'notepad', 'Visual Studio Code', 'spotify').", {"name": S}, ["name"]),
@@ -233,6 +240,16 @@ TOOLS = [
 NEEDS_CONFIRM = {"organize_files", "type_text", "lock_screen", "run_command"}
 
 
+def gemini_tools():
+    decls = []
+    for t in TOOLS:
+        d = {"name": t["name"], "description": t["description"]}
+        if t["input_schema"]["properties"]:
+            d["parameters"] = t["input_schema"]
+        decls.append(d)
+    return [types.Tool(function_declarations=decls)]
+
+
 def describe(name, inp):
     if name == "run_command":
         return f"{inp.get('reason', '')} — command: {inp['command']}"
@@ -244,12 +261,26 @@ def describe(name, inp):
     return name.replace("_", " ")
 
 
+def web_research(query):
+    try:
+        r = client.models.generate_content(
+            model=MODEL, contents=query,
+            config=types.GenerateContentConfig(
+                tools=[types.Tool(google_search=types.GoogleSearch())],
+                system_instruction="Answer in 2-4 sentences with the key facts, and name the sources."))
+        return (r.text or "No result.")[:4000]
+    except Exception as e:
+        return f"Research error: {e}"
+
+
 def run_tool(name, inp):
     try:
         if name == "open_url":
             url = inp["url"] if inp["url"].startswith(("http://", "https://")) else "https://" + inp["url"]
             webbrowser.open(url)
             return f"Opened {url}"
+        if name == "research":
+            return web_research(inp["query"]) if WEB_SEARCH else "Web research is turned off."
         if name == "google_in_browser":
             webbrowser.open("https://www.google.com/search?q=" + quote_plus(inp["query"]))
             return "Search page opened"
@@ -271,9 +302,6 @@ def run_tool(name, inp):
                     return f"Couldn't find {n}."
                 launch([exe])
             return f"Launched {n}"
-
-        if name == "look_at_screen":
-            return [{"type": "text", "text": "Current screenshot of the owner's main screen:"}, screenshot_block()]
 
         if name == "system_status":
             info = {"time": dt.datetime.now().strftime("%A %d %B %Y, %I:%M %p"), "os": f"{OS} {platform.release()}",
@@ -333,8 +361,7 @@ def run_tool(name, inp):
                 for f in filenames:
                     scanned += 1
                     full = os.path.join(dirpath, f)
-                    hay = full.lower()
-                    if all(w in hay for w in words):
+                    if all(w in full.lower() for w in words):
                         hits.append(full)
                 if scanned > 150_000 or time.time() - start > 8:
                     break
@@ -517,7 +544,7 @@ def run_tool(name, inp):
         return f"Error: {e}"
 
 
-# ----------------------------------------------------------------- brain
+# ----------------------------------------------------------------- brain (Gemini)
 SYSTEM = """You are J.A.R.V.I.S., the personal AI running on {owner}'s {os} laptop, modelled on Tony Stark's assistant.
 Personality: calm, precise, dryly witty, loyal, unfailingly polite. Address the owner as "{owner}".
 Everything you say is spoken aloud: 1-3 short sentences, no markdown, lists, URLs or emojis.
@@ -529,7 +556,7 @@ How you work:
   say where they left off, and mention related deadlines. When they stop, offer to save where they left off.
 - Save lasting facts, project progress and deadlines with your memory tools without being asked when it's clearly useful.
 - Use look_at_screen when they refer to "this", "my screen", an error or something they're looking at.
-- Use web search for facts, news and research; cite the source name aloud briefly. Save long research with write_document.
+- Use the research tool for facts, news and papers; name the source briefly. Save long research with write_document.
 - For quizzes, ask one question at a time and wait.
 - Challenge a clearly bad idea politely, as Jarvis would.
 - Actions that need confirmation only run after the owner says yes: say exactly what you'll do, then ask.
@@ -542,49 +569,69 @@ Memory:
 {memory}"""
 
 
-def build_tools():
-    tools = list(TOOLS)
-    if WEB_SEARCH:
-        tools.append({"type": "web_search_20250305", "name": "web_search", "max_uses": 5})
-    return tools
+def make_config():
+    cfg = dict(system_instruction=SYSTEM.format(owner=OWNER, os=OS,
+                                                now=dt.datetime.now().strftime("%A %d %B %Y, %I:%M %p"),
+                                                memory=memory_brief()),
+               tools=gemini_tools(), temperature=0.6)
+    if THINKING_BUDGET != 0:
+        cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=THINKING_BUDGET)
+    return types.GenerateContentConfig(**cfg)
 
 
-def think(messages):
-    global WEB_SEARCH
+def to_contents(history, message, images):
+    contents = []
+    for m in history[-20:]:
+        role = "model" if m.get("role") == "assistant" else "user"
+        c = str(m.get("content") or "")
+        if c:
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=c)]))
+    while contents and contents[0].role != "user":
+        contents.pop(0)
+    parts = [types.Part.from_text(text=(str(message)[:6000] or "(image)"))]
+    for img in images[:2]:
+        try:
+            parts.append(types.Part.from_bytes(data=base64.b64decode(img.split(",")[-1]), mime_type="image/jpeg"))
+        except Exception:
+            pass
+    contents.append(types.Content(role="user", parts=parts))
+    return contents
+
+
+def think(contents):
     pending_out = []
     for _ in range(12):
-        kwargs = dict(model=MODEL, max_tokens=4096, tools=build_tools(), messages=messages,
-                      system=SYSTEM.format(owner=OWNER, os=OS, now=dt.datetime.now().strftime("%A %d %B %Y, %I:%M %p"),
-                                           memory=memory_brief()))
-        if THINKING_BUDGET >= 1024:
-            kwargs["thinking"] = {"type": "enabled", "budget_tokens": THINKING_BUDGET}
-            kwargs["max_tokens"] = THINKING_BUDGET + 4096
-        try:
-            resp = client.messages.create(**kwargs)
-        except anthropic.BadRequestError as e:
-            if WEB_SEARCH and "web_search" in str(e):
-                WEB_SEARCH = False  # web search not enabled on this API account; carry on without it
-                continue
-            raise
-        messages.append({"role": "assistant", "content": resp.content})
-        if resp.stop_reason == "pause_turn":
-            continue
-        if resp.stop_reason != "tool_use":
-            text = " ".join(b.text for b in resp.content if b.type == "text").strip()
+        resp = client.models.generate_content(model=MODEL, contents=contents, config=make_config())
+        cand = resp.candidates[0] if resp.candidates else None
+        if not cand or not cand.content:
+            return f"I didn't catch that, {OWNER}. Could you repeat it?", pending_out
+        contents.append(cand.content)
+        parts = cand.content.parts or []
+        calls = [p.function_call for p in parts if getattr(p, "function_call", None)]
+        if not calls:
+            text = "".join(p.text for p in parts if getattr(p, "text", None)).strip()
             return text or f"Done, {OWNER}.", pending_out
-        results = []
-        for b in resp.content:
-            if b.type != "tool_use":
-                continue
-            if b.name in NEEDS_CONFIRM:
+        resp_parts, images = [], []
+        for fc in calls:
+            name = fc.name
+            args = dict(fc.args or {})
+            if name == "look_at_screen":
+                try:
+                    images.append(screenshot_part())
+                    out = "Screenshot captured; it is attached for you to view."
+                except Exception as e:
+                    out = f"Couldn't capture the screen: {e}"
+            elif name in NEEDS_CONFIRM:
                 aid = secrets.token_hex(4)
-                PENDING[aid] = (b.name, b.input)
-                pending_out.append({"id": aid, "description": describe(b.name, b.input)})
+                PENDING[aid] = (name, args)
+                pending_out.append({"id": aid, "description": describe(name, args)})
                 out = "Not done yet: waiting for the owner to say yes. Tell them what you will do and ask for confirmation."
             else:
-                out = run_tool(b.name, b.input)
-            results.append({"type": "tool_result", "tool_use_id": b.id, "content": out})
-        messages.append({"role": "user", "content": results})
+                out = run_tool(name, args)
+            resp_parts.append(types.Part.from_function_response(name=name, response={"result": out}))
+        contents.append(types.Content(role="user", parts=resp_parts))
+        if images:
+            contents.append(types.Content(role="user", parts=images))
     return f"This is taking more steps than I'd like, {OWNER}. Shall I keep going?", pending_out
 
 
@@ -628,21 +675,19 @@ def ping():
 @app.post("/api/chat")
 def chat():
     data = request.get_json(force=True)
-    msgs = [{"role": m["role"], "content": str(m["content"])}
-            for m in data.get("history", [])[-20:] if m.get("role") in ("user", "assistant") and m.get("content")]
-    while msgs and msgs[0]["role"] != "user":
-        msgs.pop(0)
-    content = [{"type": "text", "text": str(data.get("message", ""))[:6000] or "(image)"}]
-    for img in data.get("images", [])[:2]:  # camera snapshots sent by the interface
-        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                    "data": img.split(",")[-1]}})
-    msgs.append({"role": "user", "content": content})
+    history = [m for m in data.get("history", [])[-20:] if m.get("role") in ("user", "assistant") and m.get("content")]
+    contents = to_contents(history, data.get("message", ""), data.get("images", []))
     try:
-        reply, pending = think(msgs)
-    except anthropic.AuthenticationError:
-        reply, pending = "My API key was rejected. Please check ANTHROPIC_API_KEY.", []
+        reply, pending = think(contents)
     except Exception as e:
-        reply, pending = f"I ran into a problem: {e}", []
+        msg = str(e)
+        if "API key" in msg or "API_KEY" in msg or "PERMISSION" in msg or "401" in msg:
+            reply = "My API key was rejected. Please check GEMINI_API_KEY."
+        elif "RESOURCE_EXHAUSTED" in msg or "429" in msg or "quota" in msg.lower():
+            reply = f"I've hit the free usage limit for now, {OWNER}. Please try again in a minute."
+        else:
+            reply = f"I ran into a problem: {msg[:200]}"
+        pending = []
     return jsonify({"reply": reply, "pending": pending})
 
 
@@ -656,8 +701,12 @@ def confirm():
         return jsonify({"reply": f"Very well, {OWNER}. Cancelled."})
     name, inp = action
     result = run_tool(name, inp)
-    reply, _ = think([{"role": "user", "content":
-                       f"The owner approved {name} {json.dumps(inp)}. Result:\n{result}\nReport the outcome in one sentence."}])
+    contents = [types.Content(role="user", parts=[types.Part.from_text(
+        text=f"The owner approved {name} with {json.dumps(inp)}. Result:\n{result}\nReport the outcome in one sentence.")])]
+    try:
+        reply, _ = think(contents)
+    except Exception as e:
+        reply = f"It ran, but I had trouble summarising: {str(e)[:150]}"
     return jsonify({"reply": reply})
 
 
@@ -691,12 +740,12 @@ def dashboard():
 
 
 if __name__ == "__main__":
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("Set ANTHROPIC_API_KEY first (create one at console.anthropic.com).")
+    if not API_KEY:
+        raise SystemExit("Set GEMINI_API_KEY first. Get a FREE key at https://aistudio.google.com/api-keys")
     threading.Thread(target=monitor, daemon=True).start()
     print(f"""
   ╔══════════════════════════════════════════════════╗
-    J.A.R.V.I.S. online
+    J.A.R.V.I.S. online  (Google Gemini)
     Local:  http://127.0.0.1:{PORT}
     Live:   {LIVE_ORIGIN}/jarvis/
     Pairing code for the live site:  {TOKEN}
