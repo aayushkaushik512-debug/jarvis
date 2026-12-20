@@ -1,10 +1,10 @@
-# J.A.R.V.I.S. — a laptop assistant powered by Claude
+# J.A.R.V.I.S. — a laptop assistant (free, powered by Google Gemini)
 
 **Live interface:** https://aayushkaushik512-debug.github.io/jarvis/
 
 A voice-first assistant modelled on Tony Stark's JARVIS. It talks with you, sees your screen, remembers your projects and deadlines, controls your laptop, and speaks up on its own when something needs your attention.
 
-The brain (`server.py`) runs on your laptop, because that's the only place that can open your apps and files. The live site and `http://127.0.0.1:8765` are two ways to open the same interface.
+It runs on **Google Gemini's free tier**, so you don't have to pay for an API key. The brain (`server.py`) runs on your laptop, because that's the only place that can open your apps and files. The live site and `http://127.0.0.1:8765` are two ways to open the same interface.
 
 ## Capabilities
 
@@ -14,14 +14,14 @@ The brain (`server.py`) runs on your laptop, because that's the only place that 
 | Screen awareness | "What's this error on my screen?" · "Explain this graph" |
 | Camera | Press **Show** and hold up a whiteboard or object: "What am I showing you?" |
 | App control | "Open VS Code" · "Open Spotify" |
-| Web and research | "Research the latest gut microbiome papers and save a summary" (live web search with sources) |
+| Web research | "Research the latest gut microbiome papers" — answers with sources via Google Search |
 | File management | "Find my bioinformatics assignment" · "Read that PDF and summarise it" · "Move all PDFs in Downloads into Documents/Papers" (asks first) |
-| Document creation | "Write a lab report outline and save it" → saved in `~/Jarvis/Documents` and opened |
+| Document creation | "Write a lab report outline and save it" -> saved in `~/Jarvis/Documents` and opened |
 | Study support | "Quiz me on Unit 3 of probability, one question at a time" · "Start a 45-minute study session" |
 | Coding help | "Run my tests" · "git status in my project folder" (asks first) |
 | Long-term memory | "Remember I prefer short answers" · "Forget that" |
-| Projects / where you left off | "I'm working on the oncotripsy paper" → opens its files, tells you where you stopped, mentions its deadlines |
-| Deadlines and proactive alerts | "My P&S exam is on 5 Jan at 10 am" → warned a day, 3 hours and 30 minutes before. Low-battery warnings too |
+| Projects / where you left off | "I'm working on the oncotripsy paper" -> opens its files, tells you where you stopped, mentions its deadlines |
+| Deadlines and proactive alerts | "My P&S exam is on 5 Jan at 10 am" -> warned a day, 3 hours and 30 minutes before. Low-battery warnings too |
 | Background tasks | Timers, "Tell me when the dataset finishes downloading" |
 | Laptop controls | Volume, mute, brightness, play/pause, next track, system status |
 | Typing | "Type 'meeting at 5' into this window" (asks first) |
@@ -32,8 +32,8 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 ## Setup (about 5 minutes)
 
 1. Install Python 3.10+ and Chrome (or Edge).
-2. Create an API key at https://console.anthropic.com. Usage is billed to that account.
-3. Download this repo (Code → Download ZIP) and unzip it.
+2. Get a **free** API key: go to https://aistudio.google.com/api-keys, sign in with your Google account, and click **Create API key**. No card needed. It starts with `AIza`.
+3. Download this repo (Code -> Download ZIP) and unzip it.
 4. In the folder: `pip install -r requirements.txt`
 5. Start it:
    - **Windows:** double-click `start-jarvis.bat` (it asks for your key).
@@ -46,18 +46,22 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | — | Required |
-| `JARVIS_THINKING_BUDGET` | `2048` | Thinking tokens per step. `4096` = deeper but slower; `0` = off |
-| `JARVIS_MODEL` | `claude-sonnet-5-5` | Claude model |
-| `JARVIS_WEB_SEARCH` | `1` | Live web research (`0` to turn off) |
+| `GEMINI_API_KEY` | - | Required. Free, from aistudio.google.com |
+| `JARVIS_THINKING_BUDGET` | `2048` | Thinking tokens per step. Higher = deeper but slower; `0` = off; `-1` = automatic |
+| `JARVIS_MODEL` | `gemini-2.5-flash` | Gemini model (free tier) |
+| `JARVIS_WEB_SEARCH` | `1` | Web research with Google Search (`0` to turn off) |
 | `JARVIS_OWNER` | `sir` | What Jarvis calls you |
 | `JARVIS_PORT` | `8765` | Local port |
 
-Set one permanently on Windows: `setx JARVIS_THINKING_BUDGET 4096` (then open a new terminal).
+Set one permanently on Windows: `setx GEMINI_API_KEY "AIza..."` (then open a new terminal).
+
+## About the free tier
+
+Google's free Gemini tier has daily and per-minute limits. For personal use that's usually plenty; if Jarvis says it hit the limit, wait a minute and try again. The limits reset each day.
 
 ## Start with Windows automatically
 
-Press Win+R, type `shell:startup`, and put a shortcut to `start-jarvis.bat` there. Set the key once with `setx ANTHROPIC_API_KEY "sk-ant-..."` so it doesn't ask each time.
+Press Win+R, type `shell:startup`, and put a shortcut to `start-jarvis.bat` there. Set the key once with `setx GEMINI_API_KEY "AIza..."` so it doesn't ask each time.
 
 ## Safety design
 
@@ -69,4 +73,4 @@ Press Win+R, type `shell:startup`, and put a shortcut to `start-jarvis.bat` ther
 
 ## Not included yet
 
-Gmail and Google Calendar (need Google sign-in setup), smart-home devices and always-on camera monitoring.
+Gmail and Google Calendar (need extra sign-in setup), smart-home devices and always-on camera monitoring.
