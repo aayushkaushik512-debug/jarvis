@@ -2,225 +2,267 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#02070d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000308">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>J.A.R.V.I.S.</title>
 <style>
-  :root { --c:#3fd8ff; --c2:#0a84c8; --warn:#ffb547; --ok:#5df2a4; --bg:#02070d; --dim:#6b8ca3; --panel:rgba(6,30,50,.6); }
+  :root { --c:#4fdcff; --c-dim:rgba(79,220,255,.35); --c-faint:rgba(79,220,255,.12); --ok:#5ff5c8; --warn:#ffc56b;
+          --text:#dff7ff; --mute:#6f8ea3; --glass:rgba(6,22,36,.62); --line:rgba(79,220,255,.18); --lvl:0; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { margin:0; min-height:100%; }
-  body { background:radial-gradient(circle at 50% 22%, #06243f 0%, var(--bg) 65%); color:#d9f6ff;
-         font-family:"Segoe UI",system-ui,-apple-system,sans-serif; overflow-x:hidden; }
-  body::before { content:""; position:fixed; inset:0; pointer-events:none;
-    background:repeating-linear-gradient(0deg, rgba(63,216,255,.03) 0 1px, transparent 1px 4px); }
-  .app { max-width:1180px; margin:0 auto; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); display:grid;
-         grid-template-columns:250px 1fr 250px; gap:16px; min-height:100vh; }
-  @media (max-width:900px) { .app { grid-template-columns:1fr; } .side { order:3; } }
-  header { display:flex; align-items:center; justify-content:center; position:relative; margin-top:4px; }
-  h1 { margin:0; letter-spacing:.55em; font-weight:300; color:var(--c); font-size:22px; text-shadow:0 0 14px var(--c); padding-left:.55em; }
-  @media (max-width:500px) { h1 { font-size:18px; letter-spacing:.35em; padding-left:.35em; } header { padding-right:34px; } }
-  .gear { position:absolute; right:0; top:-4px; background:none; border:1px solid #12405e; color:var(--dim); border-radius:10px; padding:6px 10px; font-size:16px; }
-  #status { text-align:center; color:var(--dim); font-size:12px; letter-spacing:.18em; margin-top:6px; text-transform:uppercase; min-height:16px; }
-  .center { display:flex; flex-direction:column; align-items:center; min-width:0; }
-  .stage { position:relative; margin:18px 0 10px; }
-  .reactor { position:relative; width:210px; height:210px; cursor:pointer; border:none; background:none; padding:0; }
-  @media (max-width:500px) { .reactor { width:180px; height:180px; } }
-  .ring { position:absolute; border-radius:50%; border:2px solid var(--c); opacity:.35; }
-  .r1 { inset:0; border-style:dashed; animation:spin 18s linear infinite; }
-  .r2 { inset:20px; border-width:6px; border-color:var(--c2) transparent var(--c) transparent; opacity:.75; animation:spin 6s linear infinite reverse; }
-  .r3 { inset:46px; border-width:1px; animation:spin 10s linear infinite; }
-  .core { position:absolute; inset:72px; border-radius:50%; background:radial-gradient(circle,#fff 0%,var(--c) 35%,transparent 72%); box-shadow:0 0 40px var(--c); }
-  @media (max-width:500px) { .core { inset:62px; } }
-  .listening .core { animation:pulse 1s ease-in-out infinite; background:radial-gradient(circle,#fff 0%,var(--ok) 35%,transparent 72%); box-shadow:0 0 40px var(--ok); }
-  .listening .r1 { border-color:var(--ok); }
-  .thinking .r2 { animation-duration:1s; } .thinking .r3 { animation-duration:2s; }
-  .speaking .core { animation:pulse .35s ease-in-out infinite; }
+  html, body { margin:0; height:100%; }
+  body { background:radial-gradient(ellipse at 50% 38%, #072238 0%, #020a14 45%, #000308 80%); color:var(--text);
+         font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif; overflow:hidden; }
+  body::after { content:""; position:fixed; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(79,220,255,.025) 0 1px, transparent 1px 3px); }
+  button { font:inherit; color:inherit; }
+  .hud { position:fixed; inset:0; display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+
+  .top { display:flex; align-items:center; justify-content:space-between; padding:12px 16px 0; }
+  .brand { font-size:13px; letter-spacing:.6em; padding-left:.6em; color:var(--c); text-shadow:0 0 12px var(--c-dim); font-weight:500; }
+  .ico { width:40px; height:40px; display:grid; place-items:center; background:none; border:1px solid transparent; border-radius:12px; color:var(--mute); cursor:pointer; transition:.2s; }
+  .ico:hover { color:var(--c); } .ico.on { color:var(--c); border-color:var(--line); background:var(--c-faint); }
+  .ico svg { width:21px; height:21px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .tools { display:flex; gap:2px; }
+
+  .stage { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; padding:0 18px; }
+  .eye { --s:min(66vw, 46vh, 320px); position:relative; width:var(--s); height:var(--s); cursor:pointer; flex-shrink:0; }
+  .eye > div { position:absolute; border-radius:50%; }
+  .ticks { inset:0; background:repeating-conic-gradient(var(--c-dim) 0 .6deg, transparent .6deg 5deg);
+           -webkit-mask:radial-gradient(circle, transparent 66%, #000 66.5%, #000 70%, transparent 70.5%);
+                   mask:radial-gradient(circle, transparent 66%, #000 66.5%, #000 70%, transparent 70.5%); animation:spin 60s linear infinite; }
+  .halo { inset:0; border:1px solid var(--line); }
+  .a1 { inset:9%; border:2px solid transparent; border-top-color:var(--c); border-right-color:var(--c-dim); animation:spin 6s linear infinite; filter:drop-shadow(0 0 6px var(--c-dim)); }
+  .a2 { inset:15%; border:1px solid transparent; border-bottom-color:var(--c); border-left-color:var(--c-dim); animation:spin 10s linear infinite reverse; }
+  .ring { inset:23%; border:1px solid var(--c-dim); box-shadow:inset 0 0 30px var(--c-faint), 0 0 24px var(--c-faint); }
+  .core { inset:30%; overflow:hidden; background:radial-gradient(circle, #fff 0%, var(--c) 32%, rgba(79,220,255,.15) 62%, transparent 72%);
+          box-shadow:0 0 calc(30px + var(--lvl) * 60px) var(--c-dim); transform:scale(calc(1 + var(--lvl) * .18)); transition:transform .08s, box-shadow .08s; }
+  .core video { width:100%; height:100%; object-fit:cover; border-radius:50%; display:none; }
+  .seeing .core { background:#000; box-shadow:0 0 0 2px var(--c), 0 0 34px var(--c-dim); }
+  .seeing .core video { display:block; }
+  .seeing .core::after { content:""; position:absolute; inset:0; border-radius:50%; box-shadow:inset 0 0 28px rgba(79,220,255,.55); pointer-events:none; }
+  .mirror video { transform:scaleX(-1); }
+  .listening { --c:#5ff5c8; --c-dim:rgba(95,245,200,.4); --c-faint:rgba(95,245,200,.14); }
+  .thinking .a1 { animation-duration:1.1s; } .thinking .a2 { animation-duration:1.8s; }
+  .speaking:not(.seeing) .core { animation:pulse .5s ease-in-out infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  @keyframes pulse { 50% { transform:scale(1.22); } }
-  .tap { text-align:center; color:var(--dim); font-size:12px; margin-top:4px; }
-  #cam { position:absolute; right:-118px; top:10px; width:110px; border-radius:10px; border:1px solid #12405e; display:none; transform:scaleX(-1); background:#000; }
-  @media (max-width:560px) { #cam { right:-4px; top:-6px; width:78px; } }
-  .controls { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:10px 0 4px; }
-  .chip { display:flex; align-items:center; gap:6px; border:1px solid #12405e; border-radius:999px; padding:7px 12px; font-size:13px; color:var(--dim); background:#031424; cursor:pointer; user-select:none; }
-  .chip input { accent-color:var(--c); margin:0; }
-  .chip.on { color:#d9f6ff; border-color:var(--c2); }
-  #log { width:100%; max-width:720px; flex:1; overflow-y:auto; max-height:42vh; padding:0 4px; margin-top:6px; }
-  .msg { margin:10px 0; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; }
-  .you { color:var(--dim); text-align:right; } .you::before { content:"YOU · "; font-size:11px; letter-spacing:.15em; }
-  .jarvis::before { content:"JARVIS · "; color:var(--c); font-size:11px; letter-spacing:.15em; }
-  .alert { color:var(--warn); } .alert::before { content:"ALERT · "; font-size:11px; letter-spacing:.15em; }
-  .links { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 10px; }
-  .links a { border:1px solid var(--c2); color:var(--c); text-decoration:none; border-radius:8px; padding:6px 10px; font-size:13px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  form.say { display:flex; gap:8px; width:100%; max-width:720px; margin:12px 0 6px; }
-  input[type=text], input[type=password], input[type=number], select { background:#031424; border:1px solid #12405e; color:#e6f9ff; border-radius:10px; outline:none; padding:12px 14px; font-size:16px; width:100%; }
-  input:focus, select:focus { border-color:var(--c); }
-  button { background:transparent; border:1px solid var(--c); color:var(--c); padding:10px 14px; border-radius:10px; cursor:pointer; font-size:15px; }
-  button.primary { background:var(--c); color:#02121f; font-weight:600; }
-  .side { display:flex; flex-direction:column; gap:12px; }
-  .panel { background:var(--panel); border:1px solid #0f3a57; border-radius:12px; padding:12px 14px; }
-  .panel h3 { margin:0 0 8px; font-size:11px; letter-spacing:.25em; color:var(--c); font-weight:600; }
-  .item { font-size:13px; margin:6px 0; color:#bfe9fb; } .sub { color:var(--dim); font-size:12px; }
-  .empty { color:#47657a; font-size:12px; }
-  #overlay { position:fixed; inset:0; background:rgba(1,6,12,.94); display:none; align-items:center; justify-content:center; z-index:9; padding:18px; overflow-y:auto; }
-  .card { width:100%; max-width:520px; background:#041726; border:1px solid #12405e; border-radius:14px; padding:22px; line-height:1.55; }
-  .card h2 { margin-top:0; color:var(--c); font-weight:400; letter-spacing:.2em; }
-  .card label { display:block; font-size:13px; color:var(--dim); margin:12px 0 6px; }
-  .card .row { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
-  .note { font-size:12px; color:var(--dim); }
+  @keyframes pulse { 50% { transform:scale(1.12); } }
+
+  #status { margin-top:18px; font-size:11px; letter-spacing:.32em; text-transform:uppercase; color:var(--mute); text-align:center; min-height:14px; }
+  .subs { width:100%; max-width:560px; margin-top:16px; text-align:center; min-height:72px; }
+  #youLine { color:var(--mute); font-size:14px; margin-bottom:6px; }
+  #jarvisLine { font-size:17px; line-height:1.5; font-weight:300; }
+  .fade { animation:fade .35s ease; } @keyframes fade { from { opacity:0; transform:translateY(4px); } }
+
+  #files { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:0 16px; }
+  .file { display:flex; align-items:center; gap:6px; max-width:220px; padding:5px 6px 5px 10px; border:1px solid var(--line); border-radius:999px; background:var(--glass); font-size:12px; color:var(--text); }
+  .file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .file button { background:none; border:none; color:var(--mute); cursor:pointer; padding:0 4px; font-size:15px; }
+  .dock { margin:10px 12px 12px; display:flex; align-items:center; gap:6px; padding:6px; border:1px solid var(--line); border-radius:24px;
+          background:var(--glass); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+  .dock form { flex:1; min-width:0; }
+  .dock input { width:100%; background:none; border:none; outline:none; color:var(--text); font-size:16px; padding:10px 6px; }
+  .dock input::placeholder { color:var(--mute); }
+  .mic { width:52px; height:52px; border-radius:50%; border:1px solid var(--c); background:radial-gradient(circle, rgba(79,220,255,.22), transparent 70%);
+         display:grid; place-items:center; color:var(--c); cursor:pointer; flex-shrink:0; box-shadow:0 0 18px var(--c-faint); transition:.2s; }
+  .mic svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; }
+  .mic.rec { border-color:var(--ok); color:var(--ok); box-shadow:0 0 calc(14px + var(--lvl) * 40px) rgba(95,245,200,.5); }
+  .hide { display:none !important; }
+
+  .pop { position:fixed; bottom:calc(84px + env(safe-area-inset-bottom)); left:12px; z-index:6; padding:6px; border:1px solid var(--line); border-radius:16px;
+         background:rgba(4,16,28,.96); min-width:210px; }
+  .pop button { display:flex; gap:10px; align-items:center; width:100%; padding:11px 12px; background:none; border:none; border-radius:10px; text-align:left; cursor:pointer; font-size:14px; }
+  .pop button:hover { background:var(--c-faint); }
+  .pop svg { width:18px; height:18px; stroke:var(--c); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  #toasts { position:fixed; top:calc(58px + env(safe-area-inset-top)); left:0; right:0; display:flex; flex-direction:column; align-items:center; gap:8px; z-index:8; pointer-events:none; padding:0 14px; }
+  .toast { pointer-events:auto; display:flex; align-items:center; gap:10px; max-width:440px; padding:9px 10px 9px 14px; border:1px solid var(--line); border-radius:14px;
+           background:rgba(4,16,28,.93); font-size:13px; animation:fade .25s ease; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  .toast.warn { border-color:rgba(255,197,107,.4); color:var(--warn); }
+  .toast a, .toast button.act { border:1px solid var(--c-dim); color:var(--c); background:none; border-radius:9px; padding:5px 10px; text-decoration:none; font-size:12px; white-space:nowrap; cursor:pointer; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; max-height:78vh; overflow-y:auto; z-index:7; padding:18px 18px calc(18px + env(safe-area-inset-bottom));
+           border-top:1px solid var(--line); border-radius:22px 22px 0 0; background:rgba(3,12,22,.97); transform:translateY(105%); transition:transform .28s ease; }
+  .sheet.open { transform:none; }
+  .sheet h4 { margin:18px 0 8px; font-size:11px; letter-spacing:.3em; color:var(--c); font-weight:500; }
+  .sheet .row { display:flex; justify-content:space-between; align-items:center; }
+  .msg { margin:8px 0; font-size:14px; line-height:1.5; } .msg.you { color:var(--mute); text-align:right; }
+  .item { font-size:13px; padding:7px 0; border-bottom:1px solid rgba(79,220,255,.07); } .sub { color:var(--mute); font-size:12px; }
+  #overlay { position:fixed; inset:0; z-index:9; display:none; align-items:center; justify-content:center; padding:18px; background:rgba(0,3,8,.9); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); overflow-y:auto; }
+  .card { width:100%; max-width:440px; padding:24px; border:1px solid var(--line); border-radius:20px; background:rgba(4,16,28,.96); }
+  .card h2 { margin:0 0 6px; font-weight:300; letter-spacing:.4em; color:var(--c); font-size:18px; }
+  .card p, .card li { color:var(--mute); font-size:13px; line-height:1.6; }
+  .card label { display:block; margin:14px 0 6px; font-size:12px; color:var(--mute); letter-spacing:.05em; }
+  .field { width:100%; background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:12px; color:var(--text); font-size:16px; padding:12px 14px; outline:none; }
+  .field:focus { border-color:var(--c); }
+  .btn { border:1px solid var(--c); background:none; color:var(--c); border-radius:12px; padding:11px 16px; cursor:pointer; font-size:14px; }
+  .btn.primary { background:var(--c); color:#00111c; font-weight:600; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  .switch { display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:14px; }
+  .switch input { width:20px; height:20px; accent-color:var(--c); }
   a { color:var(--c); }
 </style>
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <div class="panel"><h3>STATUS</h3><div id="sys" class="sub">—</div></div>
-    <div class="panel"><h3>TIMERS</h3><div id="timers"><div class="empty">No timers running</div></div></div>
-  </aside>
+<div class="hud">
+  <header class="top">
+    <button class="ico" id="menuBtn" aria-label="Conversation and memory"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
+    <div class="brand">J.A.R.V.I.S.</div>
+    <div class="tools">
+      <button class="ico" id="earBtn" aria-label="Hands-free" title="Hands-free: say “Jarvis”"><svg viewBox="0 0 24 24"><path d="M6 15a6 6 0 1 1 12 0c0 3-3 3-3 6"/><path d="M9.5 15a2.5 2.5 0 0 1 5 0"/></svg></button>
+      <button class="ico" id="gearBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </header>
 
-  <main class="center">
-    <header><h1>J.A.R.V.I.S.</h1><button class="gear" id="gear" title="Settings">⚙</button></header>
-    <div id="status">Initialising</div>
-    <div class="stage">
-      <button class="reactor" id="reactor" aria-label="Tap to talk">
-        <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
-      </button>
-      <video id="cam" autoplay playsinline muted></video>
+  <main class="stage">
+    <div class="eye" id="eye" role="button" aria-label="Tap to talk">
+      <div class="ticks"></div><div class="halo"></div><div class="a1"></div><div class="a2"></div><div class="ring"></div>
+      <div class="core"><video id="cam" playsinline muted autoplay></video></div>
     </div>
-    <div class="tap" id="tapHint">Tap the reactor and speak</div>
-    <div class="controls">
-      <label class="chip" title="Listen all the time; say “Jarvis” to wake it"><input type="checkbox" id="handsfree"> Hands-free “Jarvis”</label>
-      <label class="chip" title="Every message includes a photo from your camera"><input type="checkbox" id="vision"> Camera</label>
-      <label class="chip" id="screenChip" title="Share your screen so Jarvis can see it (computers only)"><input type="checkbox" id="screen"> Screen</label>
-      <label class="chip"><input type="checkbox" id="voiceOn" checked> Voice</label>
-    </div>
-    <div id="log"></div>
-    <form class="say" id="form">
-      <input type="text" id="text" placeholder="Or type here…" autocomplete="off" enterkeyhint="send">
-      <button class="primary">Send</button>
-    </form>
+    <div id="status"></div>
+    <div class="subs"><div id="youLine"></div><div id="jarvisLine"></div></div>
   </main>
 
-  <aside class="side">
-    <div class="panel"><h3>DEADLINES</h3><div id="deadlines"><div class="empty">None tracked</div></div></div>
-    <div class="panel"><h3>PROJECTS</h3><div id="projects"><div class="empty">Say “I'm working on…”</div></div></div>
-    <div class="panel"><h3>MEMORY</h3><div id="facts"><div class="empty">Nothing yet</div></div></div>
-  </aside>
+  <div id="files"></div>
+  <footer class="dock">
+    <button class="ico" id="attachBtn" aria-label="Attach"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+    <button class="ico" id="camBtn" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button class="ico hide" id="flipBtn" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+    <form id="form" autocomplete="off"><input id="text" placeholder="Type, or tap the mic" enterkeyhint="send"></form>
+    <button class="mic" id="micBtn" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  </footer>
 </div>
+
+<div class="pop hide" id="attachPop">
+  <button id="upFile"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15l3-3 3 3"/></svg>Upload file or photo</button>
+  <button id="upScan"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>Scan a page</button>
+  <button id="upLink"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Read a web page</button>
+</div>
+<input type="file" id="fileIn" multiple hidden accept="image/*,application/pdf,text/*,.txt,.md,.csv,.json,.html,audio/*">
+<input type="file" id="scanIn" hidden accept="image/*" capture="environment">
+<div id="toasts"></div>
+<section class="sheet" id="sheet">
+  <div class="row"><h4 style="margin:0">CONVERSATION</h4><button class="ico" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="logView"></div>
+  <h4>DEADLINES</h4><div id="dlView"></div>
+  <h4>TIMERS</h4><div id="tmView"></div>
+  <h4>PROJECTS</h4><div id="pjView"></div>
+  <h4>MEMORY</h4><div id="memView"></div>
+</section>
 <div id="overlay"><div class="card" id="card"></div></div>
 
 <script>
-// =============== storage (everything stays on this device) ===============
+// ================= state (all stored only in this browser) =================
 const $ = id => document.getElementById(id);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem("jarvis." + k); } catch {} }
 };
-const DEFAULTS = { model: "gemini-3.5-flash-lite", thinking: 1024, pause: 1.6, followup: 12 };
+const DEFAULTS = { model: "gemini-3.5-flash-lite", thinking: 0, pause: 1.4, followup: 10, rate: 1, voiceURI: "", wakeLang: "hi-IN" };
 let settings = Object.assign({}, DEFAULTS, LS.get("settings", {}));
 let memory = Object.assign({ facts: [], deadlines: [], projects: {} }, LS.get("memory", {}));
 let history = LS.get("history", []);
-let apiKey = LS.get("key", "");
-let owner = LS.get("name", "sir");
-const saveMemory = () => { LS.set("memory", memory); renderPanels(); };
+let apiKey = LS.get("key", ""), owner = LS.get("name", "sir");
 const IS_MOBILE = matchMedia("(pointer:coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const FALLBACK = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.5-flash"];
-
-// =============== display ===============
-const reactor = $("reactor"), statusEl = $("status"), log = $("log");
-let state = "";
-function setState(s, text) {
-  state = s; reactor.className = "reactor " + s;
-  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || idleText());
-}
-function idleText() {
-  if (handsfreeOn()) return "Hands-free: say “Jarvis…”";
-  return IS_MOBILE ? "Tap the reactor to talk" : "Tap the reactor or say “Jarvis” (turn on Hands-free)";
-}
-function add(cls, text) {
-  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
-  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
-}
-function addLinks(links) {
-  if (!links.length) return;
-  const d = document.createElement("div"); d.className = "links";
-  for (const l of links.slice(0, 6)) {
-    const a = document.createElement("a"); a.href = l.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "↗ " + (l.label || l.url);
-    d.appendChild(a);
-  }
-  log.appendChild(d); log.scrollTop = log.scrollHeight;
-}
+const saveMemory = () => LS.set("memory", memory);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function list(el, items, fmt, empty) { $(el).innerHTML = items.length ? items.map(fmt).join("") : `<div class="empty">${empty}</div>`; }
-function renderPanels() {
-  list("deadlines", [...memory.deadlines].sort((a, b) => a.due.localeCompare(b.due)), d => `<div class="item">${esc(d.title)}<div class="sub">${esc(d.due)}</div></div>`, "None tracked");
-  list("projects", Object.entries(memory.projects), ([n, p]) => `<div class="item">${esc(n)}<div class="sub">${esc(p.left_off || "")}</div></div>`, "Say “I'm working on…”");
-  list("facts", memory.facts.slice(-8), f => `<div class="item">${esc(f)}</div>`, "Nothing yet");
-  list("timers", Object.entries(timers), ([l, t]) => `<div class="item">${esc(l)} <span class="sub">${Math.max(0, Math.round((t.ends - Date.now()) / 6000) / 10)} min</span></div>`, "No timers running");
-}
-setInterval(renderPanels, 15000);
 
-// =============== settings / key screens ===============
+// ================= display =================
+const eye = $("eye"), statusEl = $("status");
+let state = "", busy = false;
+function setState(s, text) {
+  state = s;
+  eye.classList.toggle("listening", s === "listening"); eye.classList.toggle("thinking", s === "thinking"); eye.classList.toggle("speaking", s === "speaking");
+  $("micBtn").classList.toggle("rec", s === "listening");
+  statusEl.textContent = text || ({listening: "Listening", thinking: "Processing", speaking: "Speaking"}[s] || idle());
+}
+function idle() { return handsfree ? "Say “Jarvis”" : (IS_MOBILE ? "Tap to talk" : "Tap to talk · or turn on hands-free"); }
+function level(v) { document.documentElement.style.setProperty("--lvl", v.toFixed(3)); }
+function subtitles(you, jarvis) {
+  const y = $("youLine"), j = $("jarvisLine");
+  if (you !== undefined) { y.textContent = you || ""; y.classList.remove("fade"); void y.offsetWidth; y.classList.add("fade"); }
+  if (jarvis !== undefined) { j.textContent = jarvis || ""; j.classList.remove("fade"); void j.offsetWidth; j.classList.add("fade"); }
+}
+function toast(text, opts = {}) {
+  const t = document.createElement("div"); t.className = "toast" + (opts.warn ? " warn" : "");
+  const span = document.createElement("span"); span.textContent = text; t.appendChild(span);
+  for (const a of opts.actions || []) {
+    const el = a.href ? document.createElement("a") : document.createElement("button");
+    el.className = "act"; el.textContent = a.label;
+    if (a.href) { el.href = a.href; el.target = "_blank"; el.rel = "noopener"; } else el.onclick = () => { a.onClick(); t.remove(); };
+    t.appendChild(el);
+  }
+  $("toasts").appendChild(t);
+  while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
+  setTimeout(() => t.remove(), opts.ms || (opts.actions ? 9000 : 2600));
+}
+function openSheet() {
+  const L = (el, items, fmt, empty) => { $(el).innerHTML = items.length ? items.map(fmt).join("") : `<div class="sub">${empty}</div>`; };
+  L("logView", history.slice(-30), h => `<div class="msg ${h.role === "user" ? "you" : ""}">${esc(h.content)}</div>`, "No conversation yet.");
+  L("dlView", [...memory.deadlines].sort((a, b) => a.due.localeCompare(b.due)), d => `<div class="item">${esc(d.title)} <span class="sub">· ${esc(d.due)}</span></div>`, "None.");
+  L("tmView", Object.entries(timers), ([l, t]) => `<div class="item">${esc(l)} <span class="sub">· ${Math.max(0, Math.round((t.ends - Date.now()) / 60000))} min left</span></div>`, "None.");
+  L("pjView", Object.entries(memory.projects), ([n, p]) => `<div class="item">${esc(n)} <span class="sub">· ${esc(p.left_off || "")}</span></div>`, "None.");
+  L("memView", memory.facts, f => `<div class="item">${esc(f)}</div>`, "Nothing remembered yet.");
+  $("sheet").classList.add("open"); $("logView").scrollTop = 1e9;
+}
+$("menuBtn").onclick = openSheet; $("sheetClose").onclick = () => $("sheet").classList.remove("open");
+
+// ================= setup & settings =================
 function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
 function setupScreen(msg) {
   overlay(`<h2>J.A.R.V.I.S.</h2>
-    ${msg ? `<p style="color:var(--warn)">${esc(msg)}</p>` : ""}
-    <p>Your personal Jarvis, on any phone or computer. It runs on <b>Google Gemini's free tier</b> with <b>your own key</b>.</p>
-    <ol class="note" style="padding-left:18px">
-      <li>Open <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">aistudio.google.com/api-keys</a> and sign in with Google.</li>
-      <li>Tap <b>Create API key</b> and copy it (starts with <code>AIza</code>). It's free; no card.</li>
-      <li>Paste it below.</li>
+    ${msg ? `<p style="color:var(--warn)">${esc(msg)}</p>` : `<p>Your personal assistant, on any phone or computer. Free, with your own Google Gemini key.</p>`}
+    <ol style="padding-left:18px;margin:8px 0">
+      <li>Open <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">aistudio.google.com/api-keys</a></li>
+      <li>Tap <b>Create API key</b> and copy it</li>
     </ol>
-    <label for="keyIn">Gemini API key</label>
-    <input type="password" id="keyIn" placeholder="AIza…" autocomplete="off" value="${esc(apiKey)}">
-    <label for="nameIn">What should Jarvis call you?</label>
-    <input type="text" id="nameIn" value="${esc(owner)}" placeholder="sir">
-    <div class="row"><button class="primary" id="saveKey">Activate J.A.R.V.I.S.</button></div>
-    <p class="note">Your key is saved only in this browser and sent only to Google. Nothing goes to any other server. Use Settings → Remove key on a shared device.</p>`);
+    <label>Gemini API key</label><input class="field" type="password" id="keyIn" placeholder="AIza…" value="${esc(apiKey)}">
+    <label>Jarvis should call you</label><input class="field" id="nameIn" value="${esc(owner)}">
+    <div class="btns"><button class="btn primary" id="saveKey">Activate</button></div>
+    <p style="font-size:11px">The key stays in this browser and goes only to Google.</p>`);
   $("saveKey").onclick = async () => {
     const k = $("keyIn").value.trim(); if (!k) return;
-    apiKey = k; owner = $("nameIn").value.trim() || "sir";
-    LS.set("key", apiKey); LS.set("name", owner);
-    $("saveKey").textContent = "Checking key…";
+    apiKey = k; owner = $("nameIn").value.trim() || "sir"; LS.set("key", apiKey); LS.set("name", owner);
+    $("saveKey").textContent = "Checking…";
     try { await checkKey(); } catch (e) { return setupScreen(e.message); }
     activate();
   };
 }
-function settingsScreen() {
+async function settingsScreen() {
+  await voicesReady();
+  const vs = voices.filter(v => /^(hi|en)/i.test(v.lang));
+  const cur = pickVoice();
   overlay(`<h2>SETTINGS</h2>
-    <label for="sName">Jarvis calls you</label><input type="text" id="sName" value="${esc(owner)}">
-    <label for="sModel">Gemini model</label><input type="text" id="sModel" value="${esc(settings.model)}">
-    <label for="sThink">Thinking budget (tokens; 0 = off, faster)</label><input type="number" id="sThink" value="${settings.thinking}" min="0" max="8192" step="256">
-    <label for="sPause">Pause that ends a sentence (seconds)</label><input type="number" id="sPause" value="${settings.pause}" min="0.8" max="4" step="0.1">
-    <label for="sFollow">Keep listening after a reply (seconds, hands-free)</label><input type="number" id="sFollow" value="${settings.followup}" min="0" max="30" step="1">
-    <div class="row">
-      <button class="primary" id="sSave">Save</button><button id="sClose">Close</button>
-    </div>
-    <div class="row">
-      <button id="sClearChat">Clear chat</button><button id="sClearMem">Forget everything</button><button id="sKey">Change / remove key</button>
-    </div>
-    <p class="note">Model in use: ${esc(models()[0])}. Your key and memory are stored only in this browser.</p>`);
+    <label>Jarvis calls you</label><input class="field" id="sName" value="${esc(owner)}">
+    <label>Voice</label><select class="field" id="sVoice">${vs.map(v => `<option value="${esc(v.voiceURI)}" ${cur && v.voiceURI === cur.voiceURI ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("") || "<option>Default</option>"}</select>
+    <label>Speaking speed</label><input class="field" type="range" id="sRate" min="0.8" max="1.3" step="0.05" value="${settings.rate}">
+    <div class="btns" style="margin-top:8px"><button class="btn" id="sTest">Test voice</button></div>
+    <div class="switch">Deep thinking (slower)<input type="checkbox" id="sThink" ${settings.thinking > 0 ? "checked" : ""}></div>
+    <label>Hands-free listening language</label><select class="field" id="sWake"><option value="hi-IN" ${settings.wakeLang === "hi-IN" ? "selected" : ""}>Hinglish / Hindi</option><option value="en-IN" ${settings.wakeLang === "en-IN" ? "selected" : ""}>English (India)</option></select>
+    <label>Pause that ends your sentence: <span id="pv">${settings.pause}</span>s</label><input class="field" type="range" id="sPause" min="0.8" max="3" step="0.1" value="${settings.pause}">
+    <label>Model</label><input class="field" id="sModel" value="${esc(settings.model)}">
+    <div class="btns"><button class="btn primary" id="sSave">Save</button><button class="btn" id="sClose">Close</button></div>
+    <div class="btns"><button class="btn" id="sChat">Clear chat</button><button class="btn" id="sMem">Forget everything</button><button class="btn" id="sKey">Remove key</button></div>
+    <p style="font-size:11px">${IS_MOBILE ? "For the best voice on Android: phone Settings → Text-to-speech → choose <b>Speech Services by Google</b> and install the Hindi voice." : ""} Model in use: ${esc(models()[0] || "")}.</p>`);
+  $("sPause").oninput = () => $("pv").textContent = $("sPause").value;
+  $("sTest").onclick = () => { settings.voiceURI = $("sVoice").value; settings.rate = +$("sRate").value; say("Namaste " + ($("sName").value || owner) + ", main J.A.R.V.I.S. hoon.", "नमस्ते " + ($("sName").value || owner) + ", मैं J.A.R.V.I.S. हूँ।"); };
   $("sSave").onclick = () => {
     owner = $("sName").value.trim() || "sir"; LS.set("name", owner);
-    settings = { model: $("sModel").value.trim() || DEFAULTS.model, thinking: Math.max(0, +$("sThink").value || 0),
-                 pause: Math.min(4, Math.max(0.8, +$("sPause").value || 1.6)), followup: Math.max(0, +$("sFollow").value || 0) };
-    LS.set("settings", settings); modelOrder = null; overlay("");
+    Object.assign(settings, { voiceURI: $("sVoice").value, rate: +$("sRate").value, thinking: $("sThink").checked ? 2048 : 0,
+      wakeLang: $("sWake").value, pause: +$("sPause").value, model: $("sModel").value.trim() || DEFAULTS.model });
+    LS.set("settings", settings); modelOrder = null; loadVoices(); overlay(""); toast("Settings saved");
   };
   $("sClose").onclick = () => overlay("");
-  $("sClearChat").onclick = () => { history = []; LS.set("history", history); log.innerHTML = ""; overlay(""); };
-  $("sClearMem").onclick = () => { if (confirm("Forget all memory, deadlines and projects?")) { memory = { facts: [], deadlines: [], projects: {} }; saveMemory(); overlay(""); } };
-  $("sKey").onclick = () => { if (confirm("Remove your API key from this browser?")) { apiKey = ""; LS.del("key"); } setupScreen(); };
+  $("sChat").onclick = () => { history = []; LS.set("history", history); subtitles("", ""); overlay(""); toast("Chat cleared"); };
+  $("sMem").onclick = () => { if (confirm("Forget all memory, deadlines and projects?")) { memory = { facts: [], deadlines: [], projects: {} }; saveMemory(); overlay(""); toast("Memory cleared"); } };
+  $("sKey").onclick = () => { if (confirm("Remove your API key from this browser?")) { apiKey = ""; LS.del("key"); setupScreen(); } };
 }
-$("gear").onclick = () => apiKey ? settingsScreen() : setupScreen();
+$("gearBtn").onclick = () => apiKey ? settingsScreen() : setupScreen();
 
-// =============== Gemini (called directly from this browser) ===============
+// ================= Gemini, straight from the browser =================
 let modelOrder = null, deadModels = new Set(), thinkingOK = true;
-function models() {
-  if (!modelOrder) modelOrder = [settings.model, ...FALLBACK.filter(m => m !== settings.model)];
-  return modelOrder.filter(m => !deadModels.has(m));
-}
+function models() { if (!modelOrder) modelOrder = [settings.model, ...FALLBACK.filter(m => m !== settings.model)]; return modelOrder.filter(m => !deadModels.has(m)); }
 async function callModel(model, body) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": apiKey}, body: JSON.stringify(body)});
@@ -232,345 +274,421 @@ async function gemini(body) {
   let last;
   for (let attempt = 0; attempt < 3; attempt++) {
     for (const m of models()) {
-      const b = JSON.parse(JSON.stringify(body));
-      if (b.generationConfig && b.generationConfig.thinkingConfig && !thinkingOK) delete b.generationConfig.thinkingConfig;
+      const b = Object.assign({}, body, body.generationConfig ? {generationConfig: Object.assign({}, body.generationConfig)} : {});
+      if (!thinkingOK && b.generationConfig) delete b.generationConfig.thinkingConfig;
       try {
         const data = await callModel(m, b);
-        if (modelOrder[0] !== m) { modelOrder = [m, ...modelOrder.filter(x => x !== m)]; }   // stick with what works
+        if (modelOrder[0] !== m) modelOrder = [m, ...modelOrder.filter(x => x !== m)];
         return data;
       } catch (e) {
         last = e; const msg = e.message || "";
-        if (e.status === 400 && /thinking/i.test(msg) && thinkingOK && b.generationConfig && b.generationConfig.thinkingConfig) {
-          thinkingOK = false; delete b.generationConfig.thinkingConfig;
-          try { return await callModel(m, b); } catch (e2) { last = e2; }
-        }
-        if (e.status === 400 && /api key|API_KEY/i.test(msg)) throw Object.assign(new Error("key"), {key: true});
-        if (e.status === 403) throw Object.assign(new Error("key"), {key: true});
+        if (e.status === 400 && /thinking/i.test(msg) && thinkingOK) { thinkingOK = false; try { delete b.generationConfig.thinkingConfig; return await callModel(m, b); } catch (e2) { last = e2; } }
+        if ((e.status === 400 && /api key|API_KEY/i.test(msg)) || e.status === 403) throw Object.assign(new Error("key"), {key: true});
         if (e.status === 404) { deadModels.add(m); continue; }
         if ([429, 500, 503, 504].includes(e.status) || /overloaded|unavailable|high demand/i.test(msg)) continue;
         throw e;
       }
     }
-    await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+    await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
   }
   throw last || new Error("No model available");
 }
 async function checkKey() {
   try { await gemini({contents: [{role: "user", parts: [{text: "Reply with: ok"}]}]}); }
-  catch (e) {
-    if (e.key) throw new Error("That key didn't work. Copy it again from aistudio.google.com/api-keys.");
-    if (e.status === 429) return;   // key is fine, just busy
-    throw new Error("Couldn't reach Gemini: " + e.message);
-  }
+  catch (e) { if (e.key) throw new Error("That key didn't work. Copy it again."); if (e.status !== 429) throw new Error("Couldn't reach Gemini: " + e.message); }
 }
 function friendly(e) {
-  if (e.key) { setupScreen("Your API key was rejected. Please paste it again."); return "Sir, API key reject ho gayi. Settings mein dobara daaliye."; }
-  if (e.status === 429) return "Sir, free limit abhi poori ho gayi hai. Ek minute baad try kijiye.";
-  if ([500, 503, 504].includes(e.status)) return "Sir, Google ke servers abhi busy hain. Thodi der mein dobara boliye.";
-  if (!navigator.onLine) return "Sir, internet connection nahi hai.";
-  return "Kuch problem aa gayi: " + (e.message || "").slice(0, 160);
+  if (e.key) { setupScreen("Your API key was rejected. Please paste it again."); return `${owner}, API key reject ho gayi.`; }
+  if (e.status === 429) return `${owner}, free limit abhi poori ho gayi hai. Ek minute baad try kijiye.`;
+  if ([500, 503, 504].includes(e.status)) return `${owner}, Google ke servers busy hain. Thodi der mein dobara boliye.`;
+  if (!navigator.onLine) return `${owner}, internet connection nahi hai.`;
+  return "Kuch problem aa gayi: " + (e.message || "").slice(0, 120);
 }
 
-// =============== tools Jarvis can use in the browser ===============
+// ================= tools =================
 const T = (name, description, props, required) => ({name, description, ...(props ? {parameters: {type: "OBJECT", properties: props, required: required || []}} : {})});
 const S = {type: "STRING"};
 const TOOLS = [
-  T("open_link", "Show a link the owner can tap: a website, YouTube, Maps, or tel:/mailto:/sms: links for calls and messages.", {url: S, label: S}, ["url"]),
-  T("youtube", "Show a YouTube search link for a video or song.", {query: S}, ["query"]),
-  T("research", "Search the web for facts, news, papers, prices, weather or anything current. Returns an answer with sources.", {query: S}, ["query"]),
+  T("open_link", "Give the owner a link to tap: website, YouTube, Maps, or tel:/mailto:/sms:/whatsapp links for calls and messages.", {url: S, label: S}, ["url"]),
+  T("youtube", "Give a YouTube search link for a video or song.", {query: S}, ["query"]),
+  T("research", "Search the web for facts, news, papers, prices, weather or anything current.", {query: S}, ["query"]),
+  T("read_webpage", "Read a web page (URL) and answer a question about it.", {url: S, question: S}, ["url"]),
   T("remember", "Save a lasting fact or preference about the owner.", {fact: S}, ["fact"]),
   T("forget", "Delete remembered facts containing this text.", {text: S}, ["text"]),
   T("add_deadline", "Track a deadline; Jarvis reminds a day, 3 hours and 30 minutes before.", {title: S, due: {type: "STRING", description: "YYYY-MM-DD HH:MM local time"}}, ["title", "due"]),
   T("remove_deadline", "Stop tracking a deadline.", {title: S}, ["title"]),
-  T("set_timer", "Start a timer or study session; Jarvis speaks when it ends.", {minutes: {type: "NUMBER"}, label: S}, ["minutes", "label"]),
+  T("set_timer", "Start a timer or study session.", {minutes: {type: "NUMBER"}, label: S}, ["minutes", "label"]),
   T("cancel_timer", "Cancel a timer.", {label: S}, ["label"]),
   T("update_project", "Save a project and where the owner left off.", {name: S, left_off: S, notes: S}, ["name"]),
+  T("switch_camera", "Turn the camera on, off, or switch between front and back.", {mode: {type: "STRING", enum: ["front", "back", "off"]}}, ["mode"]),
   T("device_status", "Battery, network and time on this device.")
 ];
 let pendingLinks = [];
 const timers = {};
 async function runTool(name, a) {
   try {
-    if (name === "open_link") {
-      const url = String(a.url || "");
-      if (!/^(https?:|tel:|mailto:|sms:|geo:|whatsapp:)/i.test(url)) return "Only web, phone, email and message links are allowed.";
-      pendingLinks.push({url, label: a.label || url}); return "Link shown on screen for the owner to tap.";
-    }
-    if (name === "youtube") { pendingLinks.push({url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(a.query), label: "YouTube: " + a.query}); return "YouTube link shown on screen."; }
-    if (name === "research") return await research(a.query);
-    if (name === "remember") { memory.facts.push(a.fact); saveMemory(); return "Remembered."; }
-    if (name === "forget") { const n = memory.facts.length; memory.facts = memory.facts.filter(f => !f.toLowerCase().includes(String(a.text).toLowerCase())); saveMemory(); return `Forgot ${n - memory.facts.length} item(s).`; }
-    if (name === "add_deadline") {
-      if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(a.due)) return "Use the format YYYY-MM-DD HH:MM.";
-      memory.deadlines = memory.deadlines.filter(d => d.title.toLowerCase() !== a.title.toLowerCase());
-      memory.deadlines.push({title: a.title, due: a.due, alerted: []}); saveMemory(); askNotify(); return `Tracking ${a.title} due ${a.due}.`;
-    }
-    if (name === "remove_deadline") { memory.deadlines = memory.deadlines.filter(d => !d.title.toLowerCase().includes(String(a.title).toLowerCase())); saveMemory(); return "Removed."; }
-    if (name === "set_timer") {
-      const label = a.label || "timer", ms = Math.max(1, +a.minutes || 1) * 60000;
-      if (timers[label]) clearTimeout(timers[label].id);
-      timers[label] = {ends: Date.now() + ms, id: setTimeout(() => { delete timers[label]; alertOwner(`${owner}, aapka ${label} timer khatam ho gaya.`); renderPanels(); }, ms)};
-      renderPanels(); askNotify(); return `Timer ${label} set for ${a.minutes} minutes. (Keep this page open.)`;
-    }
-    if (name === "cancel_timer") { const t = timers[a.label]; if (!t) return "No such timer."; clearTimeout(t.id); delete timers[a.label]; renderPanels(); return "Cancelled."; }
-    if (name === "update_project") {
-      const p = memory.projects[a.name] || {}; if (a.left_off) p.left_off = a.left_off; if (a.notes) p.notes = a.notes;
-      memory.projects[a.name] = p; saveMemory(); return "Project saved.";
-    }
-    if (name === "device_status") {
-      const info = {time: new Date().toLocaleString(), online: navigator.onLine, device: IS_MOBILE ? "phone/tablet" : "computer"};
-      if (navigator.getBattery) { const b = await navigator.getBattery(); info.battery = Math.round(b.level * 100) + "%" + (b.charging ? " charging" : ""); }
-      return JSON.stringify(info);
+    switch (name) {
+      case "open_link": {
+        const url = String(a.url || "");
+        if (!/^(https?:|tel:|mailto:|sms:|geo:|whatsapp:)/i.test(url)) return "Only web, phone, email and message links are allowed.";
+        pendingLinks.push({url, label: a.label || "Open"}); return "Link shown for the owner to tap.";
+      }
+      case "youtube": pendingLinks.push({url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(a.query), label: "YouTube"}); return "YouTube link shown.";
+      case "research": return await grounded(a.query, [{googleSearch: {}}]);
+      case "read_webpage": return await grounded((a.question || "Summarise this page.") + "\n" + a.url, [{urlContext: {}}]);
+      case "remember": memory.facts.push(a.fact); saveMemory(); toast("Remembered"); return "Remembered.";
+      case "forget": { const n = memory.facts.length; memory.facts = memory.facts.filter(f => !f.toLowerCase().includes(String(a.text).toLowerCase())); saveMemory(); return `Forgot ${n - memory.facts.length}.`; }
+      case "add_deadline":
+        if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(a.due)) return "Use the format YYYY-MM-DD HH:MM.";
+        memory.deadlines = memory.deadlines.filter(d => d.title.toLowerCase() !== a.title.toLowerCase());
+        memory.deadlines.push({title: a.title, due: a.due, alerted: []}); saveMemory(); askNotify(); toast("Deadline: " + a.title + " · " + a.due); return "Tracking it.";
+      case "remove_deadline": memory.deadlines = memory.deadlines.filter(d => !d.title.toLowerCase().includes(String(a.title).toLowerCase())); saveMemory(); return "Removed.";
+      case "set_timer": {
+        const label = a.label || "timer", ms = Math.max(0.1, +a.minutes || 1) * 60000;
+        if (timers[label]) clearTimeout(timers[label].id);
+        timers[label] = {ends: Date.now() + ms, id: setTimeout(() => { delete timers[label]; alertOwner(`${owner}, ${label} timer khatam ho gaya.`); }, ms)};
+        askNotify(); toast(`Timer · ${label} · ${a.minutes} min`); return "Timer set (keep this page open).";
+      }
+      case "cancel_timer": { const t = timers[a.label]; if (!t) return "No such timer."; clearTimeout(t.id); delete timers[a.label]; return "Cancelled."; }
+      case "update_project": { const p = memory.projects[a.name] || {}; if (a.left_off) p.left_off = a.left_off; if (a.notes) p.notes = a.notes; memory.projects[a.name] = p; saveMemory(); toast("Project saved"); return "Saved."; }
+      case "switch_camera":
+        if (a.mode === "off") { stopCamera(); return "Camera off."; }
+        await startCamera(a.mode === "back" ? "environment" : "user"); return camStream ? "Camera is " + a.mode + "." : "Camera unavailable.";
+      case "device_status": {
+        const info = {time: new Date().toLocaleString(), online: navigator.onLine};
+        if (navigator.getBattery) { const b = await navigator.getBattery(); info.battery = Math.round(b.level * 100) + "%" + (b.charging ? " charging" : ""); }
+        return JSON.stringify(info);
+      }
     }
     return "Unknown tool.";
   } catch (e) { return "Error: " + e.message; }
 }
-async function research(query) {
-  const data = await gemini({
-    systemInstruction: {parts: [{text: "Answer in 2-4 sentences with the key facts and name the sources."}]},
-    contents: [{role: "user", parts: [{text: query}]}], tools: [{googleSearch: {}}]});
+async function grounded(prompt, tools) {
+  const data = await gemini({systemInstruction: {parts: [{text: "Answer in 2-4 sentences with the key facts and name the sources."}]},
+    contents: [{role: "user", parts: [{text: prompt}]}], tools});
   const c = data.candidates && data.candidates[0];
   const text = ((c && c.content && c.content.parts) || []).map(p => p.text || "").join("").trim();
-  const chunks = (c && c.groundingMetadata && c.groundingMetadata.groundingChunks) || [];
-  for (const g of chunks.slice(0, 3)) if (g.web && g.web.uri) pendingLinks.push({url: g.web.uri, label: g.web.title || "Source"});
-  return text || "No result found.";
+  for (const g of ((c && c.groundingMetadata && c.groundingMetadata.groundingChunks) || []).slice(0, 2))
+    if (g.web && g.web.uri) pendingLinks.push({url: g.web.uri, label: (g.web.title || "Source").slice(0, 24)});
+  return text || "Nothing found.";
 }
 
-// =============== the brain loop ===============
-function systemPrompt() {
+// ================= the brain =================
+let hindiVoice = false;
+function systemPrompt(audio) {
   const mem = [];
   if (memory.facts.length) mem.push("Facts about the owner: " + memory.facts.slice(-40).join("; "));
-  for (const [n, p] of Object.entries(memory.projects).slice(-12)) mem.push(`Project ${n}: left off at ${p.left_off || "?"}. ${p.notes || ""}`);
+  for (const [n, p] of Object.entries(memory.projects).slice(-10)) mem.push(`Project ${n}: left off at ${p.left_off || "?"}. ${p.notes || ""}`);
   if (memory.deadlines.length) mem.push("Deadlines: " + memory.deadlines.map(d => `${d.title} due ${d.due}`).join("; "));
-  return `You are J.A.R.V.I.S., ${owner}'s personal AI assistant, modelled on Tony Stark's Jarvis: calm, precise, dryly witty, loyal and polite. Address the owner as "${owner}".
-Always reply in natural Hinglish: a Hindi-English mix written in Roman letters, the way people text in India (e.g. "Ji ${owner}, timer laga diya hai."). Never use Devanagari.
-Your words are spoken aloud: 1-3 short sentences, no markdown, lists, URLs or emojis.
-You run in a web browser on the owner's ${IS_MOBILE ? "phone" : "computer"}. You can't open apps or files on the device; when the owner wants a site, video, call or message, use open_link or youtube so a link appears for them to tap, and say so.
-You hear through a microphone, so words can be misheard; if a request seems cut off, ask briefly.
-When images are attached they are a live camera photo of the owner and/or their shared screen. Use them for "what am I holding", "how do I look", "what's on my screen"; don't describe them otherwise.
-Use research for anything current or factual you're unsure of. Save lasting facts, deadlines and project progress with your tools when clearly useful. For quizzes, ask one question at a time.
-Never help with payments, passwords or OTPs. Never claim to have done something a tool didn't confirm.
-Current time: ${new Date().toLocaleString("en-IN")}.
-${mem.join("\n") || "Memory: nothing stored yet."}`;
+  return `You are J.A.R.V.I.S., ${owner}'s personal AI assistant, like Tony Stark's Jarvis: calm, precise, dryly witty, loyal, polite. Call the owner "${owner}".
+Speak natural Hinglish (Hindi-English mix, the way people talk in India). Keep it short: 1-3 sentences, no markdown, lists, URLs or emojis.
+Reply format, exactly:
+${audio ? "YOU: <the owner's words from the audio, written in Roman Hinglish>\n" : ""}<your reply in Roman-letter Hinglish>${hindiVoice ? "\nSAY: <the same reply written in Hindi Devanagari script, keeping English words in English letters>" : ""}
+${audio ? "The owner's message is the attached audio recording, in Hinglish. Listen carefully; if it is unclear or cut off, ask briefly.\n" : ""}You run in a browser on the owner's ${IS_MOBILE ? "phone" : "computer"}; you can't open apps. For sites, videos, calls or messages, use open_link or youtube so a link appears to tap, and say so.
+Images may be a live camera view (front camera = the owner, back camera = what they point at) or files they attached. Use them when relevant ("ye kya hai", "is page ko padho"); don't describe them unprompted.
+Use research for anything current. Use read_webpage for URLs. Save lasting facts, deadlines and project progress with tools when useful. Quizzes: one question at a time.
+Never help with payments, passwords or OTPs. Never claim something a tool didn't confirm.
+Now: ${new Date().toLocaleString("en-IN")}.
+${mem.join("\n") || "Memory: empty."}`;
 }
-async function think(userText, images) {
-  const parts = [{text: userText}];
-  for (const img of images) parts.push({inlineData: {mimeType: "image/jpeg", data: img}});
-  if (images.length) parts.push({text: "[Attached: live " + (visionOn() && screenOn() ? "camera photo and screen" : screenOn() ? "screen" : "camera photo") + ".]"});
-  const contents = history.slice(-20).map(h => ({role: h.role === "assistant" ? "model" : "user", parts: [{text: h.content}]}));
+function parseReply(raw) {
+  let you = null, say = null; const lines = [];
+  for (const line of String(raw).split(/\n+/)) {
+    const y = line.match(/^\s*\**YOU\**\s*:\s*(.*)$/i); if (y) { you = y[1].trim(); continue; }
+    const s = line.match(/^\s*\**SAY\**\s*:\s*(.*)$/i); if (s) { say = ((say || "") + " " + s[1]).trim(); continue; }
+    lines.push(line.trim());
+  }
+  return {you, text: lines.join(" ").replace(/\s+/g, " ").trim(), say};
+}
+async function think({text, audio}) {
+  const parts = [];
+  if (audio) parts.push({inlineData: {mimeType: "audio/wav", data: audio}}, {text: "(My message is the audio above.)"});
+  else parts.push({text});
+  const frame = grabFrame();
+  if (frame) parts.push({inlineData: {mimeType: "image/jpeg", data: frame}}, {text: `[Live ${facing === "user" ? "front" : "back"} camera view]`});
+  for (const f of files) parts.push({inlineData: {mimeType: f.mime, data: f.data}});
+  if (files.length) parts.push({text: "[Attached files: " + files.map(f => f.name).join(", ") + "]"});
+  const contents = history.slice(-16).map(h => ({role: h.role === "assistant" ? "model" : "user", parts: [{text: h.content}]}));
   while (contents.length && contents[0].role !== "user") contents.shift();
   contents.push({role: "user", parts});
-  const body = {systemInstruction: {parts: [{text: systemPrompt()}]}, contents, tools: [{functionDeclarations: TOOLS}],
+  const body = {systemInstruction: {parts: [{text: systemPrompt(!!audio)}]}, contents, tools: [{functionDeclarations: TOOLS}],
                 generationConfig: {temperature: 0.6, ...(settings.thinking > 0 ? {thinkingConfig: {thinkingBudget: settings.thinking}} : {})}};
-  for (let step = 0; step < 8; step++) {
+  for (let step = 0; step < 6; step++) {
     const data = await gemini(body);
     const cand = data.candidates && data.candidates[0];
-    if (!cand || !cand.content) return `Maaf kijiye ${owner}, samajh nahi aaya. Dobara boliye?`;
+    if (!cand || !cand.content) return {text: `Maaf kijiye ${owner}, samajh nahi aaya. Dobara boliye?`};
     contents.push(cand.content);
     const cparts = cand.content.parts || [];
     const calls = cparts.filter(p => p.functionCall).map(p => p.functionCall);
-    if (!calls.length) return cparts.filter(p => p.text && !p.thought).map(p => p.text).join("").trim() || `Ho gaya, ${owner}.`;
+    if (!calls.length) return parseReply(cparts.filter(p => p.text && !p.thought).map(p => p.text).join("\n"));
     const responses = [];
     for (const c of calls) responses.push({functionResponse: {name: c.name, response: {result: await runTool(c.name, c.args || {})}}});
     contents.push({role: "user", parts: responses});
   }
-  return `${owner}, isme zyada steps lag rahe hain. Thoda simple karke boliye?`;
+  return {text: `${owner}, isme zyada steps lag rahe hain. Thoda simple karke boliye?`};
 }
-
-let busy = false;
-async function ask(text) {
-  text = (text || "").trim(); if (!text || busy) return;
-  if (!apiKey) return setupScreen();
-  add("you", text); busy = true; setState("thinking"); pendingLinks = [];
-  let reply;
-  try { reply = await think(text, await captureImages()); }
-  catch (e) { reply = friendly(e); }
+async function ask({text, audio}) {
+  if (busy) return; if (!apiKey) return setupScreen();
+  busy = true; pendingLinks = [];
+  if (text) subtitles(text, ""); else subtitles("…", "");
+  setState("thinking");
+  let r;
+  try { r = await think({text, audio}); } catch (e) { r = {text: friendly(e)}; }
   busy = false;
-  history.push({role: "user", content: text}, {role: "assistant", content: reply});
-  history = history.slice(-20); LS.set("history", history);
-  add("jarvis", reply); addLinks(pendingLinks);
-  await say(reply);
+  const said = text || r.you || "(voice message)";
+  if (!r.text) r.text = `Ji ${owner}.`;
+  history.push({role: "user", content: said}, {role: "assistant", content: r.text});
+  history = history.slice(-40); LS.set("history", history);
+  subtitles(said, r.text);
+  for (const l of pendingLinks.slice(0, 3)) toast(l.label === "Open" ? l.url.replace(/^https?:\/\//, "").slice(0, 32) : l.label, {actions: [{label: "Open", href: l.url}]});
+  await say(r.text, r.say);
   setState(""); afterReply();
 }
-$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; $("text").blur(); ask(t); };
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim(); if (!t) return; $("text").value = ""; $("text").blur(); ask({text: t}); };
 
-// =============== eyes: camera and screen ===============
-let camStream = null, screenStream = null;
-const visionOn = () => $("vision").checked && camStream;
-const screenOn = () => $("screen").checked && screenStream;
-async function startCamera() {
+// ================= eyes: camera inside the reactor =================
+let camStream = null, facing = LS.get("facing", "user");
+async function startCamera(mode) {
+  if (mode) facing = mode;
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "user", width: {ideal: 640}, height: {ideal: 480}}, audio: false});
-    $("cam").srcObject = camStream; $("cam").style.display = "block"; LS.set("vision", true);
-  } catch (e) { $("vision").checked = false; add("alert", "Camera access nahi mila: " + e.message); }
-  chipStyles();
+    camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: facing}, width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+    const v = $("cam"); v.srcObject = camStream; await v.play().catch(() => {});
+    eye.classList.add("seeing"); eye.classList.toggle("mirror", facing === "user");
+    $("camBtn").classList.add("on"); $("flipBtn").classList.remove("hide");
+    LS.set("camera", true); LS.set("facing", facing);
+  } catch (e) { camStream = null; toast("Camera nahi mila: " + e.message, {warn: true}); stopCamera(); }
 }
-function stopCamera() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; $("cam").style.display = "none"; LS.set("vision", false); chipStyles(); }
-async function startScreen() {
-  try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false});
-    screenStream.getVideoTracks()[0].onended = () => { screenStream = null; $("screen").checked = false; chipStyles(); };
-  } catch (e) { $("screen").checked = false; }
-  chipStyles();
+function stopCamera() {
+  if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
+  $("cam").srcObject = null; eye.classList.remove("seeing", "mirror");
+  $("camBtn").classList.remove("on"); $("flipBtn").classList.add("hide"); LS.set("camera", false);
 }
-function stopScreen() { if (screenStream) screenStream.getTracks().forEach(t => t.stop()); screenStream = null; chipStyles(); }
-function frameFrom(stream, maxW) {
-  return new Promise(res => {
-    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = stream;
-    v.onloadeddata = () => {
-      const s = Math.min(1, maxW / v.videoWidth), c = document.createElement("canvas");
-      c.width = v.videoWidth * s; c.height = v.videoHeight * s; c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-      res(c.toDataURL("image/jpeg", 0.75).split(",")[1]);
-    };
-    v.play().catch(() => res(null)); setTimeout(() => res(null), 2500);
+function grabFrame() {   // instant: draws the frame already showing in the eye
+  const v = $("cam"); if (!camStream || !v.videoWidth) return null;
+  const s = Math.min(1, 640 / v.videoWidth), c = document.createElement("canvas");
+  c.width = v.videoWidth * s; c.height = v.videoHeight * s; c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.72).split(",")[1];
+}
+$("camBtn").onclick = () => camStream ? stopCamera() : startCamera();
+$("flipBtn").onclick = () => { startCamera(facing === "user" ? "environment" : "user"); toast(facing === "user" ? "Front camera" : "Back camera"); };
+
+// ================= files, pages, links =================
+let files = [];
+function renderFiles() {
+  $("files").innerHTML = "";
+  files.forEach((f, i) => {
+    const d = document.createElement("div"); d.className = "file";
+    d.innerHTML = `<span>${esc(f.name)}</span><button aria-label="Remove">×</button>`;
+    d.querySelector("button").onclick = () => { files.splice(i, 1); renderFiles(); };
+    $("files").appendChild(d);
   });
 }
-async function captureImages() {
-  const out = [];
-  if (visionOn()) { const f = await frameFrom(camStream, 640); if (f) out.push(f); }
-  if (screenOn()) { const f = await frameFrom(screenStream, 1280); if (f) out.push(f); }
-  return out;
+const readAs = (file, how) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r[how](file); });
+async function shrinkImage(file) {
+  const url = await readAs(file, "readAsDataURL");
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => { const s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = img.width * s; c.height = img.height * s; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.82).split(",")[1]); };
+    img.onerror = () => res(url.split(",")[1]); img.src = url;
+  });
 }
-$("vision").onchange = () => $("vision").checked ? startCamera() : stopCamera();
-$("screen").onchange = () => $("screen").checked ? startScreen() : stopScreen();
-if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || IS_MOBILE) $("screenChip").style.display = "none";
-function chipStyles() { for (const id of ["handsfree", "vision", "screen", "voiceOn"]) $(id).parentElement.classList.toggle("on", $(id).checked); }
-document.querySelectorAll(".chip input").forEach(i => i.addEventListener("change", chipStyles));
+async function addFiles(list, label) {
+  for (const file of list) {
+    if (files.length >= 6) { toast("Max 6 files", {warn: true}); break; }
+    if (file.size > 15 * 1024 * 1024) { toast(file.name + " is too large (max 15 MB)", {warn: true}); continue; }
+    let mime = file.type || "";
+    if (/\.(md|csv|json|txt|html?)$/i.test(file.name) || mime.startsWith("text/")) mime = "text/plain";
+    if (/officedocument|msword/.test(mime)) { toast("Word files: please save as PDF first", {warn: true}); continue; }
+    if (!/^(image\/|application\/pdf|text\/plain|audio\/)/.test(mime)) { toast(file.name + ": unsupported type", {warn: true}); continue; }
+    const data = mime.startsWith("image/") ? await shrinkImage(file) : (await readAs(file, "readAsDataURL")).split(",")[1];
+    files.push({name: label || file.name, mime: mime.startsWith("image/") ? "image/jpeg" : mime, data});
+  }
+  renderFiles(); if (files.length) toast("Attached · ask anything about it");
+}
+const pop = $("attachPop");
+$("attachBtn").onclick = e => { e.stopPropagation(); pop.classList.toggle("hide"); };
+document.addEventListener("click", e => { if (!pop.contains(e.target)) pop.classList.add("hide"); });
+$("upFile").onclick = () => { pop.classList.add("hide"); $("fileIn").click(); };
+$("upScan").onclick = () => { pop.classList.add("hide"); $("scanIn").click(); };
+$("upLink").onclick = () => { pop.classList.add("hide"); const u = prompt("Paste the page link (https://…)"); if (u && /^https?:\/\//.test(u.trim())) { $("text").value = "Is page ko padho aur summary do: " + u.trim(); $("text").focus(); } };
+$("fileIn").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("scanIn").onchange = e => { const f = e.target.files[0]; if (f) addFiles([f], "Page " + (files.length + 1)); e.target.value = ""; };
 
-// =============== voice out: Google Hindi voice (reads Hinglish naturally) ===============
-let voice = null, speaking = false, sayToken = 0, spokeAt = 0;
-function pickVoice() {
-  const vs = speechSynthesis.getVoices();
-  voice = vs.find(v => /hi[-_]IN/i.test(v.lang) && /google/i.test(v.name)) || vs.find(v => /hi[-_]IN/i.test(v.lang))
-       || vs.find(v => /en[-_]IN/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+// ================= voice out: the Google Hindi voice =================
+let voices = [], speaking = false, sayToken = 0;
+function loadVoices() { voices = "speechSynthesis" in window ? speechSynthesis.getVoices() : []; hindiVoice = !!(pickVoice() && /^hi/i.test(pickVoice().lang)); }
+function voicesReady() {
+  if (voices.length || !("speechSynthesis" in window)) return Promise.resolve();
+  return new Promise(res => { const t = setTimeout(() => { loadVoices(); res(); }, 1500);
+    speechSynthesis.addEventListener("voiceschanged", () => { clearTimeout(t); loadVoices(); res(); }, {once: true}); loadVoices(); if (voices.length) { clearTimeout(t); res(); } });
 }
-if ("speechSynthesis" in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); }
+function pickVoice() {
+  if (settings.voiceURI) { const v = voices.find(v => v.voiceURI === settings.voiceURI); if (v) return v; }
+  return voices.find(v => /hi[-_]IN/i.test(v.lang) && /google/i.test(v.name)) || voices.find(v => /hi[-_]IN/i.test(v.lang))
+      || voices.find(v => /en[-_]IN/i.test(v.lang) && /google/i.test(v.name)) || voices.find(v => /en[-_]IN/i.test(v.lang))
+      || voices.find(v => /^en/i.test(v.lang)) || null;
+}
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.addEventListener("voiceschanged", loadVoices); }
 function chunks(text) {
   const out = [];
   for (let p of (text.match(/[^.!?।]+[.!?।]{0,}/g) || [text])) {
     p = p.trim(); if (!p) continue;
-    while (p.length > 180) { const cut = p.lastIndexOf(" ", 180) > 60 ? p.lastIndexOf(" ", 180) : 180; out.push(p.slice(0, cut)); p = p.slice(cut).trim(); }
+    while (p.length > 170) { const cut = p.lastIndexOf(" ", 170) > 50 ? p.lastIndexOf(" ", 170) : 170; out.push(p.slice(0, cut)); p = p.slice(cut).trim(); }
     out.push(p);
   }
   return out;
 }
-function say(text) {
-  if (!$("voiceOn").checked || !text || !("speechSynthesis" in window)) return Promise.resolve();
-  if (!voice) pickVoice();
-  pauseListening();                         // don't let Jarvis hear itself
-  const my = ++sayToken; speechSynthesis.cancel(); speaking = true; setState("speaking");
-  return new Promise(res => {
-    const list = chunks(text);
-    const done = () => { speaking = false; spokeAt = Date.now(); res(); };
-    const next = i => {
-      if (my !== sayToken) return done();
-      if (i >= list.length) return done();
-      const u = new SpeechSynthesisUtterance(list[i]);
-      if (voice) { u.voice = voice; u.lang = voice.lang; }
-      u.onend = () => next(i + 1); u.onerror = () => next(i + 1);
+async function say(text, devanagari) {
+  if (!text || !("speechSynthesis" in window)) return;
+  await voicesReady();
+  const v = pickVoice(), spoken = (v && /^hi/i.test(v.lang) && devanagari) ? devanagari : text;
+  stopListening();
+  const my = ++sayToken;
+  if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); await new Promise(r => setTimeout(r, 80)); }
+  speaking = true; setState("speaking");
+  for (const part of chunks(spoken)) {
+    if (my !== sayToken) break;
+    await new Promise(res => {
+      const u = new SpeechSynthesisUtterance(part);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = settings.rate || 1;
+      const safety = setTimeout(res, 4000 + part.length * 110);
+      u.onend = u.onerror = () => { clearTimeout(safety); res(); };
       speechSynthesis.speak(u);
-    };
-    next(0);
-    setTimeout(() => { if (my === sayToken && speaking) { speechSynthesis.cancel(); done(); } }, 6000 + text.length * 120);   // safety
-  });
+    });
+  }
+  if (my === sayToken) speaking = false;
 }
 function hush() { sayToken++; if ("speechSynthesis" in window) speechSynthesis.cancel(); speaking = false; }
 
-// =============== voice in: tap-to-talk and hands-free ===============
+// ================= voice in: record → Gemini understands Hinglish =================
+let recCtl = null;
+async function recordUtterance({noSpeechMs = 8000, maxMs = 30000} = {}) {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}}); }
+  catch (e) { toast("Microphone permission chahiye", {warn: true}); return null; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume().catch(() => {});
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+  const rate = ctx.sampleRate, pauseMs = settings.pause * 1000;
+  let chunks = [], started = false, lastVoice = 0, noise = 0, n = 0;
+  const t0 = performance.now();
+  return new Promise(resolve => {
+    let done = false;
+    const finish = keep => {
+      if (done) return; done = true; recCtl = null; level(0);
+      try { proc.disconnect(); src.disconnect(); } catch {}
+      stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {});
+      resolve(keep && started ? toWav(chunks, rate) : null);
+    };
+    recCtl = {stop: () => finish(true), cancel: () => finish(false)};
+    proc.onaudioprocess = e => {
+      const d = new Float32Array(e.inputBuffer.getChannelData(0)); let sum = 0;
+      for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+      const rms = Math.sqrt(sum / d.length), now = performance.now();
+      if (n++ < 3) { noise = Math.max(noise, rms); chunks.push(d); return; }          // ~0.25 s to learn the room
+      const thr = Math.max(noise * 2.5, 0.012);
+      chunks.push(d);
+      if (!started && chunks.length > 4) chunks.shift();                              // keep a short lead-in only
+      level(Math.min(1, rms / (thr * 3)));
+      if (rms > thr) { started = true; lastVoice = now; }
+      if (!started && now - t0 > noSpeechMs) return finish(false);
+      if (started && now - lastVoice > pauseMs) return finish(true);
+      if (now - t0 > maxMs) return finish(true);
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+  });
+}
+function toWav(chunks, rate) {      // mono 16 kHz, 16-bit
+  const len = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(len); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / 16000, outLen = Math.floor(len / ratio), pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio)); let s = 0;
+    for (let j = a; j < b; j++) s += all[j];
+    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true);
+  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  let bin = ""; const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function talk(opts) {
+  if (busy) return;
+  hush(); stopListening();
+  setState("listening", "Listening · bolo");
+  const audio = await recordUtterance(opts);
+  if (!audio) { setState(""); return resumeListening(); }
+  ask({audio});
+}
+
+// ================= hands-free "Jarvis" (wake word only) =================
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश)/i;
-const handsfreeOn = () => $("handsfree").checked;
-let rec = null, session = null, awakeUntil = 0, wakeLock = null;
-function splitWake(t) {
-  const m = t.match(WAKE); if (!m) return null;
-  return (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).replace(/^[\s,.!?।:;-]+|[\s,.!?।:;-]+$/g, "").trim();
-}
-// One "session" = listening until a real pause (settings.pause seconds of silence), so long sentences stay whole.
-function startSession(mode) {
-  if (!SR) { add("alert", "Is browser mein voice input nahi hai. Chrome use kijiye, ya type kijiye."); return; }
-  if (busy || session) return;
-  hush();
-  session = {mode, text: "", interim: "", timer: null, startedAt: Date.now(), heardAny: false};
-  if (mode === "tap") setState("listening", "Listening… bolna shuru kijiye");
-  else if (Date.now() < awakeUntil) setState("listening");
-  listen();
-}
-function listen() {
-  if (!session) return;
-  rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true;
-  rec.continuous = !IS_MOBILE;          // phones handle short recognitions better; we chain them
-  rec.onresult = e => {
-    if (!session) return;
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) session.text += " " + r[0].transcript; else interim += r[0].transcript;
-    }
-    session.interim = interim; session.heardAny = true;
-    const live = (session.text + " " + interim).trim();
-    if (session.mode === "tap" || Date.now() < awakeUntil || splitWake(live) !== null) setState("listening", "“" + live.slice(-60) + "”");
-    clearTimeout(session.timer); session.timer = setTimeout(endSession, settings.pause * 1000);
+const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis|jervais)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश|जरविस|जार्वीस|जर्वेस|जारवेस)/i;
+let handsfree = false, wakeRec = null, wakeBuf = "", wakeTimer = null, followUntil = 0, wakeLock = null;
+function splitWake(t) { const m = t.match(WAKE); if (!m) return null; return (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).replace(/^[\s,.!?।:;-]+|[\s,.!?।:;-]+$/g, "").trim(); }
+function startListening() {
+  if (!handsfree || busy || speaking || recCtl || wakeRec || !SR) return;
+  wakeBuf = "";
+  const r = new SR(); wakeRec = r; r.lang = settings.wakeLang; r.interimResults = true; r.continuous = !IS_MOBILE;
+  r.onresult = e => {
+    let fin = "", interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (fin += " " + e.results[i][0].transcript) : (interim += e.results[i][0].transcript));
+    wakeBuf += fin;
+    const live = (wakeBuf + " " + interim).trim();
+    if (splitWake(live) !== null) setState("listening", "“" + live.slice(-50) + "”");
+    clearTimeout(wakeTimer); wakeTimer = setTimeout(wakeFlush, settings.pause * 1000);
   };
-  rec.onerror = e => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      add("alert", "Microphone permission nahi mili. Browser settings mein is site ko mic allow kijiye.");
-      $("handsfree").checked = false; chipStyles(); session = null; setState("");
-    }
-  };
-  rec.onend = () => {
-    rec = null;
-    if (!session) return;
-    if (session.mode === "tap" && !session.heardAny && Date.now() - session.startedAt > 8000) { session = null; setState(""); return; }
-    setTimeout(() => { if (session && !rec) listen(); }, IS_MOBILE ? 50 : 150);   // keep listening until the pause
-  };
-  try { rec.start(); } catch { rec = null; }
+  r.onerror = e => { if (e.error === "not-allowed") { setHandsfree(false); toast("Microphone permission chahiye", {warn: true}); } };
+  r.onend = () => { if (wakeRec === r) wakeRec = null; setTimeout(startListening, IS_MOBILE ? 80 : 200); };
+  try { r.start(); } catch { wakeRec = null; }
 }
-function endSession() {
-  if (!session) return;
-  if (session.interim.trim()) { session.timer = setTimeout(endSession, 600); return; }   // still mid-word
-  const s = session; session = null;
-  if (rec) { rec.onend = null; try { rec.stop(); } catch {} rec = null; }
-  const t = s.text.trim();
-  if (!t) { setState(""); return resumeListening(); }
-  if (s.mode === "tap" || Date.now() < awakeUntil) return ask(splitWake(t) ?? t);
-  const cmd = splitWake(t);                       // hands-free: only act on "Jarvis…"
-  if (cmd === null) { setState(""); return resumeListening(); }
-  if (cmd === "") { awakeUntil = Date.now() + 10000; say(`Ji ${owner}?`).then(() => { awakeUntil = Date.now() + 10000; setState(""); resumeListening(); }); return; }
-  ask(cmd);
+function stopListening() { clearTimeout(wakeTimer); if (wakeRec) { const r = wakeRec; wakeRec = null; r.onend = null; try { r.abort(); } catch {} } }
+function wakeFlush() {
+  const t = wakeBuf.trim(); wakeBuf = "";
+  const cmd = splitWake(t);
+  if (cmd === null) { if (state === "listening") setState(""); return; }
+  stopListening();
+  if (cmd.length > 2) return ask({text: cmd});
+  say(`Ji ${owner}?`).then(() => talk({noSpeechMs: 7000}));      // "Jarvis" alone → listen properly
 }
-function cancelSession() {
-  if (session) { clearTimeout(session.timer); session = null; }
-  if (rec) { rec.onend = null; try { rec.abort(); } catch {} rec = null; }
-}
-function pauseListening() { cancelSession(); }
-function resumeListening() { if (handsfreeOn() && !busy && !speaking && !session) setTimeout(() => startSession("handsfree"), 250); }
+function resumeListening() { if (handsfree && !busy && !speaking && !recCtl) setTimeout(startListening, 250); }
 function afterReply() {
-  if (handsfreeOn() && settings.followup > 0) awakeUntil = Date.now() + settings.followup * 1000;
+  if (handsfree && settings.followup > 0) return talk({noSpeechMs: settings.followup * 1000});   // follow-up without "Jarvis"
   resumeListening();
 }
-reactor.onclick = () => {
-  if (!apiKey) return setupScreen();
-  if (speaking) { hush(); setState(""); return handsfreeOn() ? (awakeUntil = Date.now() + 10000, resumeListening()) : null; }
-  if (session && session.mode === "tap") return endSession();    // tap again = send now
-  cancelSession(); startSession("tap");
-};
-$("handsfree").onchange = async () => {
-  LS.set("handsfree", handsfreeOn()); chipStyles();
-  if (handsfreeOn()) {
+async function setHandsfree(on) {
+  handsfree = on; LS.set("handsfree", on); $("earBtn").classList.toggle("on", on);
+  if (on) {
+    if (!SR) { toast("Is browser mein hands-free nahi hai; mic button use kijiye", {warn: true}); return setHandsfree(false); }
     try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {}
-    if (IS_MOBILE) add("alert", "Hands-free on: phone ki screen on aur ye page khula rakhiye. Phone pe har restart par halki beep aa sakti hai; Tap-to-talk zyada smooth hai.");
-    resumeListening();
-  } else { cancelSession(); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+    toast(IS_MOBILE ? "Hands-free on · screen on rakhiye" : "Hands-free on · say “Jarvis”"); startListening();
+  } else { stopListening(); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
   setState("");
-};
+}
+$("earBtn").onclick = () => setHandsfree(!handsfree);
 document.addEventListener("visibilitychange", async () => {
-  if (!document.hidden && handsfreeOn()) { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} resumeListening(); }
+  if (!document.hidden && handsfree) { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} resumeListening(); }
 });
+function onTalkTap() {
+  if (!apiKey) return setupScreen();
+  if (speaking) { hush(); setState(""); return; }
+  if (recCtl) return recCtl.stop();          // tap again = send now
+  if (busy) return;
+  talk({noSpeechMs: 8000});
+}
+eye.onclick = onTalkTap; $("micBtn").onclick = onTalkTap;
 
-// =============== proactive alerts ===============
+// ================= alerts =================
 function askNotify() { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
 function alertOwner(text) {
-  add("alert", text); say(text);
+  toast(text, {ms: 7000}); subtitles(undefined, text); say(text);
   if ("Notification" in window && Notification.permission === "granted" && document.hidden) { try { new Notification("J.A.R.V.I.S.", {body: text, icon: "icon.svg"}); } catch {} }
 }
 setInterval(() => {
@@ -578,39 +696,28 @@ setInterval(() => {
   for (const d of memory.deadlines) {
     const due = new Date(d.due.replace(" ", "T")).getTime(); if (isNaN(due)) continue;
     const left = (due - now) / 3600000; d.alerted = d.alerted || [];
-    for (const [mark, label] of [[24, "kal tak"], [3, "teen ghante mein"], [0.5, "aadhe ghante mein"]]) {
-      if (left > 0 && left <= mark && !d.alerted.includes(mark)) { d.alerted.push(mark); changed = true; alertOwner(`${owner}, yaad dila doon: ${d.title} ${label} due hai.`); break; }
-    }
+    for (const [mark, label] of [[24, "kal tak"], [3, "teen ghante mein"], [0.5, "aadhe ghante mein"]])
+      if (left > 0 && left <= mark && !d.alerted.includes(mark)) { d.alerted.push(mark); changed = true; alertOwner(`${owner}, ${d.title} ${label} due hai.`); break; }
   }
   if (changed) saveMemory();
 }, 30000);
-async function updateStatus() {
-  const bits = [`Model: ${models()[0] || "—"}`, navigator.onLine ? "Online" : "Offline"];
-  try { if (navigator.getBattery) { const b = await navigator.getBattery(); bits.push(`Battery ${Math.round(b.level * 100)}%${b.charging ? " ⚡" : ""}`); } } catch {}
-  $("sys").innerHTML = bits.map(esc).join("<br>");
-}
-setInterval(updateStatus, 20000);
 
-// =============== start ===============
-function activate() {
-  overlay("");
-  for (const h of history.slice(-6)) add(h.role === "user" ? "you" : "jarvis", h.content);
-  const hr = new Date().getHours();
-  const hello = `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"} ${owner}. Saare systems online hain.`;
-  add("jarvis", hello); say(hello).then(() => { setState(""); resumeListening(); });
-  if (LS.get("vision", false)) { $("vision").checked = true; startCamera(); }
-  if (LS.get("handsfree", false) && !IS_MOBILE) { $("handsfree").checked = true; $("handsfree").onchange(); }
-  chipStyles(); updateStatus(); renderPanels();
-  $("tapHint").textContent = IS_MOBILE ? "Tap the reactor and speak · tap again to send" : "Tap the reactor and speak, or turn on Hands-free";
+// ================= start =================
+async function activate() {
+  overlay(""); await voicesReady();
+  if (LS.get("camera", false)) startCamera();
+  if (LS.get("handsfree", false) && !IS_MOBILE) setHandsfree(true);
+  const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  subtitles("", `${greet}, ${owner}. Systems online.`);
+  await say(`${greet} ${owner}. Saare systems online hain.`, `${greet} ${owner}. सारे systems online हैं।`);
+  setState(""); resumeListening();
 }
-renderPanels();
+setState("", " ");
 if (!apiKey) setupScreen();
 else {
-  overlay(`<h2>J.A.R.V.I.S.</h2><p>Welcome back, ${esc(owner)}.</p><div class="row"><button class="primary" id="boot">Activate J.A.R.V.I.S.</button><button id="bootSet">Settings</button></div>
-    <p class="note">One tap is needed so the browser lets Jarvis speak and listen.</p>`);
+  overlay(`<h2>J.A.R.V.I.S.</h2><p>Welcome back, ${esc(owner)}.</p><div class="btns"><button class="btn primary" id="boot">Activate</button><button class="btn" id="bootSet">Settings</button></div>`);
   $("boot").onclick = activate; $("bootSet").onclick = settingsScreen;
 }
-setState("");
 </script>
 </body>
 </html>
