@@ -2,407 +2,615 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02070d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>J.A.R.V.I.S.</title>
 <style>
-  :root { --c:#3fd8ff; --c2:#0a84c8; --warn:#ffb547; --bg:#02070d; --dim:#6b8ca3; --panel:rgba(6,30,50,.55); }
-  * { box-sizing:border-box; }
-  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 30%, #06243f 0%, var(--bg) 62%);
-         color:#d9f6ff; font-family:"Segoe UI",system-ui,sans-serif; overflow-x:hidden; }
+  :root { --c:#3fd8ff; --c2:#0a84c8; --warn:#ffb547; --ok:#5df2a4; --bg:#02070d; --dim:#6b8ca3; --panel:rgba(6,30,50,.6); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; min-height:100%; }
+  body { background:radial-gradient(circle at 50% 22%, #06243f 0%, var(--bg) 65%); color:#d9f6ff;
+         font-family:"Segoe UI",system-ui,-apple-system,sans-serif; overflow-x:hidden; }
   body::before { content:""; position:fixed; inset:0; pointer-events:none;
     background:repeating-linear-gradient(0deg, rgba(63,216,255,.03) 0 1px, transparent 1px 4px); }
-  .grid { display:grid; grid-template-columns:260px 1fr 260px; gap:18px; max-width:1300px; margin:0 auto; padding:18px; min-height:100vh; }
-  @media (max-width:980px){ .grid{ grid-template-columns:1fr; } .side{ order:2; } }
-  header { text-align:center; margin-top:6px; }
-  h1 { margin:0; letter-spacing:.6em; font-weight:300; color:var(--c); font-size:24px; text-shadow:0 0 14px var(--c); }
-  #status { color:var(--dim); font-size:12px; letter-spacing:.22em; margin-top:6px; text-transform:uppercase; }
+  .app { max-width:1180px; margin:0 auto; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); display:grid;
+         grid-template-columns:250px 1fr 250px; gap:16px; min-height:100vh; }
+  @media (max-width:900px) { .app { grid-template-columns:1fr; } .side { order:3; } }
+  header { display:flex; align-items:center; justify-content:center; position:relative; margin-top:4px; }
+  h1 { margin:0; letter-spacing:.55em; font-weight:300; color:var(--c); font-size:22px; text-shadow:0 0 14px var(--c); padding-left:.55em; }
+  @media (max-width:500px) { h1 { font-size:18px; letter-spacing:.35em; padding-left:.35em; } header { padding-right:34px; } }
+  .gear { position:absolute; right:0; top:-4px; background:none; border:1px solid #12405e; color:var(--dim); border-radius:10px; padding:6px 10px; font-size:16px; }
+  #status { text-align:center; color:var(--dim); font-size:12px; letter-spacing:.18em; margin-top:6px; text-transform:uppercase; min-height:16px; }
   .center { display:flex; flex-direction:column; align-items:center; min-width:0; }
-  .reactor { position:relative; width:230px; height:230px; margin:26px 0 18px; cursor:pointer; flex-shrink:0; }
+  .stage { position:relative; margin:18px 0 10px; }
+  .reactor { position:relative; width:210px; height:210px; cursor:pointer; border:none; background:none; padding:0; }
+  @media (max-width:500px) { .reactor { width:180px; height:180px; } }
   .ring { position:absolute; border-radius:50%; border:2px solid var(--c); opacity:.35; }
   .r1 { inset:0; border-style:dashed; animation:spin 18s linear infinite; }
-  .r2 { inset:22px; border-width:6px; border-color:var(--c2) transparent var(--c) transparent; opacity:.75; animation:spin 6s linear infinite reverse; }
-  .r3 { inset:50px; border-width:1px; animation:spin 10s linear infinite; }
-  .core { position:absolute; inset:80px; border-radius:50%; background:radial-gradient(circle,#fff 0%,var(--c) 35%,transparent 72%); box-shadow:0 0 40px var(--c); }
-  .listening .core { animation:pulse 1s ease-in-out infinite; }
+  .r2 { inset:20px; border-width:6px; border-color:var(--c2) transparent var(--c) transparent; opacity:.75; animation:spin 6s linear infinite reverse; }
+  .r3 { inset:46px; border-width:1px; animation:spin 10s linear infinite; }
+  .core { position:absolute; inset:72px; border-radius:50%; background:radial-gradient(circle,#fff 0%,var(--c) 35%,transparent 72%); box-shadow:0 0 40px var(--c); }
+  @media (max-width:500px) { .core { inset:62px; } }
+  .listening .core { animation:pulse 1s ease-in-out infinite; background:radial-gradient(circle,#fff 0%,var(--ok) 35%,transparent 72%); box-shadow:0 0 40px var(--ok); }
+  .listening .r1 { border-color:var(--ok); }
   .thinking .r2 { animation-duration:1s; } .thinking .r3 { animation-duration:2s; }
   .speaking .core { animation:pulse .35s ease-in-out infinite; }
-  .offline .core { background:radial-gradient(circle,#556 0%,#334 40%,transparent 72%); box-shadow:none; }
-  .offline .ring { animation-play-state:paused; border-color:#345; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  @keyframes pulse { 50% { transform:scale(1.25); } }
-  #log { width:100%; max-width:720px; flex:1; overflow-y:auto; max-height:38vh; padding:0 6px; }
-  .msg { margin:10px 0; line-height:1.5; white-space:pre-wrap; }
+  @keyframes pulse { 50% { transform:scale(1.22); } }
+  .tap { text-align:center; color:var(--dim); font-size:12px; margin-top:4px; }
+  #cam { position:absolute; right:-118px; top:10px; width:110px; border-radius:10px; border:1px solid #12405e; display:none; transform:scaleX(-1); background:#000; }
+  @media (max-width:560px) { #cam { right:-4px; top:-6px; width:78px; } }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:10px 0 4px; }
+  .chip { display:flex; align-items:center; gap:6px; border:1px solid #12405e; border-radius:999px; padding:7px 12px; font-size:13px; color:var(--dim); background:#031424; cursor:pointer; user-select:none; }
+  .chip input { accent-color:var(--c); margin:0; }
+  .chip.on { color:#d9f6ff; border-color:var(--c2); }
+  #log { width:100%; max-width:720px; flex:1; overflow-y:auto; max-height:42vh; padding:0 4px; margin-top:6px; }
+  .msg { margin:10px 0; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; }
   .you { color:var(--dim); text-align:right; } .you::before { content:"YOU · "; font-size:11px; letter-spacing:.15em; }
   .jarvis::before { content:"JARVIS · "; color:var(--c); font-size:11px; letter-spacing:.15em; }
   .alert { color:var(--warn); } .alert::before { content:"ALERT · "; font-size:11px; letter-spacing:.15em; }
-  .controls { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; color:var(--dim); font-size:12.5px; }
-  select, input[type=text], input[type=password] { background:#031424; border:1px solid #12405e; color:#e6f9ff; border-radius:8px; outline:none; }
-  select { padding:4px 6px; }
-  form { display:flex; gap:8px; width:100%; max-width:720px; margin:14px 0 8px; }
-  input[type=text], input[type=password] { flex:1; padding:12px 14px; font-size:15px; }
-  input:focus { border-color:var(--c); }
-  button { background:transparent; border:1px solid var(--c); color:var(--c); padding:10px 14px; border-radius:8px; cursor:pointer; font-size:14px; }
-  button:hover { background:rgba(63,216,255,.1); }
-  .side { display:flex; flex-direction:column; gap:14px; }
-  .panel { background:var(--panel); border:1px solid #0f3a57; border-radius:10px; padding:12px 14px; }
+  .links { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 10px; }
+  .links a { border:1px solid var(--c2); color:var(--c); text-decoration:none; border-radius:8px; padding:6px 10px; font-size:13px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  form.say { display:flex; gap:8px; width:100%; max-width:720px; margin:12px 0 6px; }
+  input[type=text], input[type=password], input[type=number], select { background:#031424; border:1px solid #12405e; color:#e6f9ff; border-radius:10px; outline:none; padding:12px 14px; font-size:16px; width:100%; }
+  input:focus, select:focus { border-color:var(--c); }
+  button { background:transparent; border:1px solid var(--c); color:var(--c); padding:10px 14px; border-radius:10px; cursor:pointer; font-size:15px; }
+  button.primary { background:var(--c); color:#02121f; font-weight:600; }
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .panel { background:var(--panel); border:1px solid #0f3a57; border-radius:12px; padding:12px 14px; }
   .panel h3 { margin:0 0 8px; font-size:11px; letter-spacing:.25em; color:var(--c); font-weight:600; }
-  .panel .item { font-size:13px; margin:6px 0; color:#bfe9fb; }
-  .panel .sub { color:var(--dim); font-size:12px; }
+  .item { font-size:13px; margin:6px 0; color:#bfe9fb; } .sub { color:var(--dim); font-size:12px; }
   .empty { color:#47657a; font-size:12px; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; }
-  .kv span:nth-child(odd) { color:var(--dim); }
-  .approve { border:1px solid var(--warn); border-radius:8px; padding:10px; margin:6px 0; color:#ffd89a; font-size:13px; }
-  .approve button { border-color:var(--warn); color:var(--warn); padding:5px 10px; margin:6px 6px 0 0; font-size:12px; }
-  #overlay { position:fixed; inset:0; background:rgba(1,6,12,.93); display:none; align-items:center; justify-content:center; z-index:9; padding:20px; }
-  .card { max-width:560px; background:#041726; border:1px solid #12405e; border-radius:12px; padding:26px; line-height:1.55; }
+  #overlay { position:fixed; inset:0; background:rgba(1,6,12,.94); display:none; align-items:center; justify-content:center; z-index:9; padding:18px; overflow-y:auto; }
+  .card { width:100%; max-width:520px; background:#041726; border:1px solid #12405e; border-radius:14px; padding:22px; line-height:1.55; }
   .card h2 { margin-top:0; color:var(--c); font-weight:400; letter-spacing:.2em; }
-  code { background:#0a2236; padding:2px 6px; border-radius:4px; color:#9fe8ff; }
+  .card label { display:block; font-size:13px; color:var(--dim); margin:12px 0 6px; }
+  .card .row { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  .note { font-size:12px; color:var(--dim); }
   a { color:var(--c); }
-  .boot { font-size:18px; padding:14px 28px; margin-top:8px; }
-  #camView { width:100%; border-radius:8px; display:none; background:#000; margin-bottom:6px; transform:scaleX(-1); }
-  .controls label.off { opacity:.45; }
-  .awake .ring.r1 { border-color:#5df2a4; opacity:.6; }
 </style>
 </head>
 <body>
-<div class="grid">
+<div class="app">
   <aside class="side">
-    <div class="panel"><h3>SYSTEM</h3><div class="kv" id="sys"><span>Core</span><span>connecting…</span></div></div>
-    <div class="panel"><h3>EYES</h3><img id="camView" alt="Jarvis camera view"><div id="eyesStatus" class="sub">Vision off</div></div>
-    <div class="panel"><h3>APPROVALS</h3><div id="pending"><div class="empty">Nothing waiting</div></div></div>
+    <div class="panel"><h3>STATUS</h3><div id="sys" class="sub">—</div></div>
     <div class="panel"><h3>TIMERS</h3><div id="timers"><div class="empty">No timers running</div></div></div>
   </aside>
 
   <main class="center">
-    <header><h1>J.A.R.V.I.S.</h1><div id="status">Initialising</div></header>
-    <div class="reactor offline" id="reactor" title="Click to talk">
-      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
+    <header><h1>J.A.R.V.I.S.</h1><button class="gear" id="gear" title="Settings">⚙</button></header>
+    <div id="status">Initialising</div>
+    <div class="stage">
+      <button class="reactor" id="reactor" aria-label="Tap to talk">
+        <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
+      </button>
+      <video id="cam" autoplay playsinline muted></video>
     </div>
+    <div class="tap" id="tapHint">Tap the reactor and speak</div>
     <div class="controls">
-      <label title="Jarvis listens through your laptop's microphone, so it hears you in any tab or app"><input type="checkbox" id="bgVoice" checked> Background listening (any tab)</label>
-      <label title="Every command includes a webcam photo and a screenshot"><input type="checkbox" id="vision" checked> Vision (camera + screen)</label>
-      <label><input type="checkbox" id="voiceOn" checked> Speak replies</label>
+      <label class="chip" title="Listen all the time; say “Jarvis” to wake it"><input type="checkbox" id="handsfree"> Hands-free “Jarvis”</label>
+      <label class="chip" title="Every message includes a photo from your camera"><input type="checkbox" id="vision"> Camera</label>
+      <label class="chip" id="screenChip" title="Share your screen so Jarvis can see it (computers only)"><input type="checkbox" id="screen"> Screen</label>
+      <label class="chip"><input type="checkbox" id="voiceOn" checked> Voice</label>
     </div>
     <div id="log"></div>
-    <form id="form">
-      <input type="text" id="text" placeholder="Speak, or type a command…" autocomplete="off">
-      <button>Send</button>
+    <form class="say" id="form">
+      <input type="text" id="text" placeholder="Or type here…" autocomplete="off" enterkeyhint="send">
+      <button class="primary">Send</button>
     </form>
-    <div class="controls"><span>Say “Jarvis, stop” to interrupt · after a reply, just keep talking for a few seconds</span><a href="#" id="unpair">Change pairing code</a></div>
   </main>
 
   <aside class="side">
     <div class="panel"><h3>DEADLINES</h3><div id="deadlines"><div class="empty">None tracked</div></div></div>
-    <div class="panel"><h3>PROJECTS</h3><div id="projects"><div class="empty">None yet — say “I'm working on…”</div></div></div>
-    <div class="panel"><h3>MEMORY</h3><div id="facts" class="sub">—</div></div>
+    <div class="panel"><h3>PROJECTS</h3><div id="projects"><div class="empty">Say “I'm working on…”</div></div></div>
+    <div class="panel"><h3>MEMORY</h3><div id="facts"><div class="empty">Nothing yet</div></div></div>
   </aside>
 </div>
-
 <div id="overlay"><div class="card" id="card"></div></div>
 
 <script>
-// ---------------- connection ----------------
-const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
-const BASE = LOCAL ? "" : "http://127.0.0.1:8765";
-const INJECTED = "__JARVIS_TOKEN__";
-let TOKEN = LOCAL && !INJECTED.startsWith("__") ? INJECTED : localStorage.getItem("jarvisPairing");
-let OWNER = "__OWNER__".startsWith("__") ? "sir" : "__OWNER__";
+// =============== storage (everything stays on this device) ===============
 const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("jarvis." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("jarvis." + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem("jarvis." + k); } catch {} }
+};
+const DEFAULTS = { model: "gemini-3.5-flash-lite", thinking: 1024, pause: 1.6, followup: 12 };
+let settings = Object.assign({}, DEFAULTS, LS.get("settings", {}));
+let memory = Object.assign({ facts: [], deadlines: [], projects: {} }, LS.get("memory", {}));
+let history = LS.get("history", []);
+let apiKey = LS.get("key", "");
+let owner = LS.get("name", "sir");
+const saveMemory = () => { LS.set("memory", memory); renderPanels(); };
+const IS_MOBILE = matchMedia("(pointer:coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const FALLBACK = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.5-flash"];
+
+// =============== display ===============
 const reactor = $("reactor"), statusEl = $("status"), log = $("log");
-let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0, activated = false, stream = null;
-let senses = {}, serverListening = false, state = "";
-
-function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
-function setupScreen(reason) {
-  overlay(`<h2>J.A.R.V.I.S. CORE</h2>
-  <p>${reason}</p>
-  <p>Jarvis's brain runs on your laptop, so it can open your apps and files. This page is only the interface.</p>
-  <ol>
-    <li>Download the code: <a href="https://github.com/aayushkaushik512-debug/jarvis/archive/refs/heads/main.zip">jarvis-main.zip</a></li>
-    <li>Install: <code>pip install -r requirements.txt</code></li>
-    <li>Get a <b>free</b> key at <a href="https://aistudio.google.com/api-keys" target="_blank">aistudio.google.com</a>, then set <code>GEMINI_API_KEY=AIza…</code></li>
-    <li>Run <code>python server.py</code> — it prints a <b>pairing code</b></li>
-  </ol>
-  <form id="pairForm"><input type="password" id="pairInput" placeholder="Paste pairing code" autocomplete="off"><button>Connect</button></form>
-  <p class="sub" style="color:#6b8ca3">If Chrome asks to allow access to devices on your local network, choose Allow. Or simply open <code>http://127.0.0.1:8765</code>.</p>`);
-  $("pairForm").onsubmit = e => { e.preventDefault(); TOKEN = $("pairInput").value.trim(); localStorage.setItem("jarvisPairing", TOKEN); connect(); };
-}
-$("unpair").onclick = e => { e.preventDefault(); localStorage.removeItem("jarvisPairing"); TOKEN = null; setupScreen("Enter a new pairing code."); };
-
-async function api(path, body) {
-  const r = await fetch(BASE + path, {method: body ? "POST" : "GET",
-    headers: {"Content-Type": "application/json", "X-Jarvis-Token": TOKEN || ""}, body: body ? JSON.stringify(body) : undefined});
-  if (r.status === 401) { const e = new Error("pairing"); e.code = 401; throw e; }
-  if (!r.ok) throw new Error("Core responded " + r.status);
-  return r.json();
-}
-async function connect() {
-  if (!TOKEN) return setupScreen("Not connected yet.");
-  try {
-    const p = await api("/api/ping");
-    OWNER = p.owner; online = true; overlay("");
-    if (!lastEvent) lastEvent = p.last_event || 0;
-    applySenses(p.senses);
-    refresh();
-    openStream();
-    if (!activated) {   // Chrome only lets a page talk after one click
-      overlay(`<h2>J.A.R.V.I.S.</h2><p>Core online. Click once to give Jarvis his voice.</p>
-        <button class="boot" id="bootBtn">Activate J.A.R.V.I.S.</button>
-        <p class="sub" style="color:#6b8ca3">Keep this tab open (it can stay in the background).</p>`);
-      $("bootBtn").onclick = () => {
-        activated = true; overlay("");
-        const h = new Date().getHours();
-        const hello = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"} ${OWNER}. Saare systems online hain.`;
-        add("jarvis", hello); say(hello);
-      };
-    }
-  } catch (e) {
-    online = false; reactor.classList.add("offline");
-    setupScreen(e.code === 401 ? "That pairing code didn't match. Check the code printed by server.py." : "I can't reach the Jarvis core on this laptop.");
-  }
-}
-
-// ---------------- senses (laptop mic, voice, camera) ----------------
-function applySenses(s) {
-  if (!s) return;
-  senses = s;
-  $("bgVoice").checked = !!s.voice_on;
-  $("vision").checked = !!s.vision;
-  serverListening = !!s.voice;
-  if (serverListening) stopBrowserMic();
-  else startBrowserMic();   // fallback: this tab's mic, if the laptop mic isn't available
-  $("eyesStatus").textContent = !s.vision ? "Vision off" :
-    (s.camera_error ? s.camera_error : (s.camera ? "Watching you and your screen" : "Starting camera…"));
-  if (!s.vision) $("camView").style.display = "none";
-  if (!busy && !speaking) setState(s.speaking ? "speaking" : (s.awake ? "listening" : ""));
+let state = "";
+function setState(s, text) {
+  state = s; reactor.className = "reactor " + s;
+  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || idleText());
 }
 function idleText() {
-  if (serverListening) return senses.awake ? "Listening… go ahead" : "Listening in the background — say “Jarvis” from any tab";
-  if (senses.voice_on && senses.voice_error) return senses.voice_error + " — using this tab's mic instead";
-  return micOn ? 'Say “Jarvis” or click the reactor' : "Click the reactor to talk";
-}
-$("bgVoice").onchange = async () => { try { applySenses(await api("/api/settings", {voice: $("bgVoice").checked})); } catch {} };
-$("vision").onchange = async () => { try { applySenses(await api("/api/settings", {vision: $("vision").checked})); } catch {} };
-
-// live camera preview
-setInterval(async () => {
-  if (!online || !senses.vision || document.hidden) return;
-  try {
-    const r = await fetch(BASE + "/api/camera.jpg?t=" + Date.now(), {headers: {"X-Jarvis-Token": TOKEN || ""}});
-    if (r.status !== 200) return;
-    const url = URL.createObjectURL(await r.blob()), img = $("camView"), old = img.src;
-    img.src = url; img.style.display = "block";
-    if (old.startsWith("blob:")) URL.revokeObjectURL(old);
-  } catch {}
-}, 1000);
-
-// keep in sync with the laptop (speaking / listening / errors)
-setInterval(async () => {
-  if (!online) return;
-  try { applySenses((await api("/api/ping")).senses); } catch (e) { if (e.code !== 401) { online = false; connect(); } }
-}, 2000);
-
-// ---------------- display ----------------
-function setState(s, text) {
-  state = s;
-  reactor.className = "reactor " + (online ? s : "offline") + (senses.awake && serverListening ? " awake" : "");
-  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || idleText());
+  if (handsfreeOn()) return "Hands-free: say “Jarvis…”";
+  return IS_MOBILE ? "Tap the reactor to talk" : "Tap the reactor or say “Jarvis” (turn on Hands-free)";
 }
 function add(cls, text) {
   const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+function addLinks(links) {
+  if (!links.length) return;
+  const d = document.createElement("div"); d.className = "links";
+  for (const l of links.slice(0, 6)) {
+    const a = document.createElement("a"); a.href = l.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "↗ " + (l.label || l.url);
+    d.appendChild(a);
+  }
   log.appendChild(d); log.scrollTop = log.scrollHeight;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function list(el, items, fmt, empty) { $(el).innerHTML = items.length ? items.map(fmt).join("") : `<div class="empty">${empty}</div>`; }
-function renderPending() {
-  list("pending", pending, p => `<div class="approve">${esc(p.description)}<br>
-    <button onclick="decide('${p.id}',true)">Approve</button><button onclick="decide('${p.id}',false)">Cancel</button></div>`, "Nothing waiting");
+function renderPanels() {
+  list("deadlines", [...memory.deadlines].sort((a, b) => a.due.localeCompare(b.due)), d => `<div class="item">${esc(d.title)}<div class="sub">${esc(d.due)}</div></div>`, "None tracked");
+  list("projects", Object.entries(memory.projects), ([n, p]) => `<div class="item">${esc(n)}<div class="sub">${esc(p.left_off || "")}</div></div>`, "Say “I'm working on…”");
+  list("facts", memory.facts.slice(-8), f => `<div class="item">${esc(f)}</div>`, "Nothing yet");
+  list("timers", Object.entries(timers), ([l, t]) => `<div class="item">${esc(l)} <span class="sub">${Math.max(0, Math.round((t.ends - Date.now()) / 6000) / 10)} min</span></div>`, "No timers running");
 }
-async function refresh() {
-  if (!online) return;
-  try {
-    const d = await api("/api/dashboard");
-    $("sys").innerHTML = `<span>Core</span><span style="color:#5df2a4">online</span>` +
-      Object.entries(d.status).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}</span><span>${esc(v)}</span>`).join("");
-    list("deadlines", d.deadlines, x => `<div class="item">${esc(x.title)}<div class="sub">${esc(x.due)}</div></div>`, "None tracked");
-    list("projects", d.projects, x => `<div class="item">${esc(x.name)}<div class="sub">${esc(x.left_off || "")}</div></div>`, "None yet — say “I'm working on…”");
-    list("timers", d.timers, x => `<div class="item">${esc(x.label)} <span class="sub">${x.minutes_left} min left</span></div>`, "No timers running");
-    $("facts").textContent = `${d.facts} things remembered`;
-    pending = d.pending; renderPending();
-  } catch (e) { if (e.code !== 401) { online = false; connect(); } }
-}
-setInterval(refresh, 8000);
+setInterval(renderPanels, 15000);
 
-// events from the laptop, pushed instantly (works while this tab is in the background)
-function openStream() {
-  if (stream) return;
-  stream = new EventSource(`${BASE}/api/stream?token=${encodeURIComponent(TOKEN)}&after=${lastEvent}`);
-  stream.onmessage = m => { try { handleEvent(JSON.parse(m.data)); } catch {} };
-  stream.onerror = () => { if (stream && stream.readyState === 2) { stream = null; setTimeout(() => online && openStream(), 3000); } };
+// =============== settings / key screens ===============
+function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
+function setupScreen(msg) {
+  overlay(`<h2>J.A.R.V.I.S.</h2>
+    ${msg ? `<p style="color:var(--warn)">${esc(msg)}</p>` : ""}
+    <p>Your personal Jarvis, on any phone or computer. It runs on <b>Google Gemini's free tier</b> with <b>your own key</b>.</p>
+    <ol class="note" style="padding-left:18px">
+      <li>Open <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">aistudio.google.com/api-keys</a> and sign in with Google.</li>
+      <li>Tap <b>Create API key</b> and copy it (starts with <code>AIza</code>). It's free; no card.</li>
+      <li>Paste it below.</li>
+    </ol>
+    <label for="keyIn">Gemini API key</label>
+    <input type="password" id="keyIn" placeholder="AIza…" autocomplete="off" value="${esc(apiKey)}">
+    <label for="nameIn">What should Jarvis call you?</label>
+    <input type="text" id="nameIn" value="${esc(owner)}" placeholder="sir">
+    <div class="row"><button class="primary" id="saveKey">Activate J.A.R.V.I.S.</button></div>
+    <p class="note">Your key is saved only in this browser and sent only to Google. Nothing goes to any other server. Use Settings → Remove key on a shared device.</p>`);
+  $("saveKey").onclick = async () => {
+    const k = $("keyIn").value.trim(); if (!k) return;
+    apiKey = k; owner = $("nameIn").value.trim() || "sir";
+    LS.set("key", apiKey); LS.set("name", owner);
+    $("saveKey").textContent = "Checking key…";
+    try { await checkKey(); } catch (e) { return setupScreen(e.message); }
+    activate();
+  };
 }
-function handleEvent(e) {
-  if (e.id <= lastEvent) return;
-  lastEvent = e.id;
-  if (e.kind === "heard") {
-    add("you", e.text); history.push({role: "user", content: e.text}); setState("thinking");
-  } else if (e.kind === "voice") {
-    if (e.you) add("you", e.you);
-    add("jarvis", e.reply); history.push({role: "assistant", content: e.reply});
-    if (e.pending && e.pending.length) { pending = e.pending; renderPending(); }
-    if (!e.spoken) say(e.reply); else setState("speaking");
-  } else if (e.kind === "hush") {
-    hush();
-  } else {
-    add("alert", e.text); history.push({role: "assistant", content: e.text});
-    if (!e.spoken) say(e.text);
+function settingsScreen() {
+  overlay(`<h2>SETTINGS</h2>
+    <label for="sName">Jarvis calls you</label><input type="text" id="sName" value="${esc(owner)}">
+    <label for="sModel">Gemini model</label><input type="text" id="sModel" value="${esc(settings.model)}">
+    <label for="sThink">Thinking budget (tokens; 0 = off, faster)</label><input type="number" id="sThink" value="${settings.thinking}" min="0" max="8192" step="256">
+    <label for="sPause">Pause that ends a sentence (seconds)</label><input type="number" id="sPause" value="${settings.pause}" min="0.8" max="4" step="0.1">
+    <label for="sFollow">Keep listening after a reply (seconds, hands-free)</label><input type="number" id="sFollow" value="${settings.followup}" min="0" max="30" step="1">
+    <div class="row">
+      <button class="primary" id="sSave">Save</button><button id="sClose">Close</button>
+    </div>
+    <div class="row">
+      <button id="sClearChat">Clear chat</button><button id="sClearMem">Forget everything</button><button id="sKey">Change / remove key</button>
+    </div>
+    <p class="note">Model in use: ${esc(models()[0])}. Your key and memory are stored only in this browser.</p>`);
+  $("sSave").onclick = () => {
+    owner = $("sName").value.trim() || "sir"; LS.set("name", owner);
+    settings = { model: $("sModel").value.trim() || DEFAULTS.model, thinking: Math.max(0, +$("sThink").value || 0),
+                 pause: Math.min(4, Math.max(0.8, +$("sPause").value || 1.6)), followup: Math.max(0, +$("sFollow").value || 0) };
+    LS.set("settings", settings); modelOrder = null; overlay("");
+  };
+  $("sClose").onclick = () => overlay("");
+  $("sClearChat").onclick = () => { history = []; LS.set("history", history); log.innerHTML = ""; overlay(""); };
+  $("sClearMem").onclick = () => { if (confirm("Forget all memory, deadlines and projects?")) { memory = { facts: [], deadlines: [], projects: {} }; saveMemory(); overlay(""); } };
+  $("sKey").onclick = () => { if (confirm("Remove your API key from this browser?")) { apiKey = ""; LS.del("key"); } setupScreen(); };
+}
+$("gear").onclick = () => apiKey ? settingsScreen() : setupScreen();
+
+// =============== Gemini (called directly from this browser) ===============
+let modelOrder = null, deadModels = new Set(), thinkingOK = true;
+function models() {
+  if (!modelOrder) modelOrder = [settings.model, ...FALLBACK.filter(m => m !== settings.model)];
+  return modelOrder.filter(m => !deadModels.has(m));
+}
+async function callModel(model, body) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": apiKey}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((data.error && data.error.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return data;
+}
+async function gemini(body) {
+  let last;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    for (const m of models()) {
+      const b = JSON.parse(JSON.stringify(body));
+      if (b.generationConfig && b.generationConfig.thinkingConfig && !thinkingOK) delete b.generationConfig.thinkingConfig;
+      try {
+        const data = await callModel(m, b);
+        if (modelOrder[0] !== m) { modelOrder = [m, ...modelOrder.filter(x => x !== m)]; }   // stick with what works
+        return data;
+      } catch (e) {
+        last = e; const msg = e.message || "";
+        if (e.status === 400 && /thinking/i.test(msg) && thinkingOK && b.generationConfig && b.generationConfig.thinkingConfig) {
+          thinkingOK = false; delete b.generationConfig.thinkingConfig;
+          try { return await callModel(m, b); } catch (e2) { last = e2; }
+        }
+        if (e.status === 400 && /api key|API_KEY/i.test(msg)) throw Object.assign(new Error("key"), {key: true});
+        if (e.status === 403) throw Object.assign(new Error("key"), {key: true});
+        if (e.status === 404) { deadModels.add(m); continue; }
+        if ([429, 500, 503, 504].includes(e.status) || /overloaded|unavailable|high demand/i.test(msg)) continue;
+        throw e;
+      }
+    }
+    await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
   }
-  history = history.slice(-20);
+  throw last || new Error("No model available");
+}
+async function checkKey() {
+  try { await gemini({contents: [{role: "user", parts: [{text: "Reply with: ok"}]}]}); }
+  catch (e) {
+    if (e.key) throw new Error("That key didn't work. Copy it again from aistudio.google.com/api-keys.");
+    if (e.status === 429) return;   // key is fine, just busy
+    throw new Error("Couldn't reach Gemini: " + e.message);
+  }
+}
+function friendly(e) {
+  if (e.key) { setupScreen("Your API key was rejected. Please paste it again."); return "Sir, API key reject ho gayi. Settings mein dobara daaliye."; }
+  if (e.status === 429) return "Sir, free limit abhi poori ho gayi hai. Ek minute baad try kijiye.";
+  if ([500, 503, 504].includes(e.status)) return "Sir, Google ke servers abhi busy hain. Thodi der mein dobara boliye.";
+  if (!navigator.onLine) return "Sir, internet connection nahi hai.";
+  return "Kuch problem aa gayi: " + (e.message || "").slice(0, 160);
 }
 
-// ---------------- voice out: Chrome's natural Google Hindi voice (reads Hinglish well) ----------------
-let voice = null, sayToken = 0;
+// =============== tools Jarvis can use in the browser ===============
+const T = (name, description, props, required) => ({name, description, ...(props ? {parameters: {type: "OBJECT", properties: props, required: required || []}} : {})});
+const S = {type: "STRING"};
+const TOOLS = [
+  T("open_link", "Show a link the owner can tap: a website, YouTube, Maps, or tel:/mailto:/sms: links for calls and messages.", {url: S, label: S}, ["url"]),
+  T("youtube", "Show a YouTube search link for a video or song.", {query: S}, ["query"]),
+  T("research", "Search the web for facts, news, papers, prices, weather or anything current. Returns an answer with sources.", {query: S}, ["query"]),
+  T("remember", "Save a lasting fact or preference about the owner.", {fact: S}, ["fact"]),
+  T("forget", "Delete remembered facts containing this text.", {text: S}, ["text"]),
+  T("add_deadline", "Track a deadline; Jarvis reminds a day, 3 hours and 30 minutes before.", {title: S, due: {type: "STRING", description: "YYYY-MM-DD HH:MM local time"}}, ["title", "due"]),
+  T("remove_deadline", "Stop tracking a deadline.", {title: S}, ["title"]),
+  T("set_timer", "Start a timer or study session; Jarvis speaks when it ends.", {minutes: {type: "NUMBER"}, label: S}, ["minutes", "label"]),
+  T("cancel_timer", "Cancel a timer.", {label: S}, ["label"]),
+  T("update_project", "Save a project and where the owner left off.", {name: S, left_off: S, notes: S}, ["name"]),
+  T("device_status", "Battery, network and time on this device.")
+];
+let pendingLinks = [];
+const timers = {};
+async function runTool(name, a) {
+  try {
+    if (name === "open_link") {
+      const url = String(a.url || "");
+      if (!/^(https?:|tel:|mailto:|sms:|geo:|whatsapp:)/i.test(url)) return "Only web, phone, email and message links are allowed.";
+      pendingLinks.push({url, label: a.label || url}); return "Link shown on screen for the owner to tap.";
+    }
+    if (name === "youtube") { pendingLinks.push({url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(a.query), label: "YouTube: " + a.query}); return "YouTube link shown on screen."; }
+    if (name === "research") return await research(a.query);
+    if (name === "remember") { memory.facts.push(a.fact); saveMemory(); return "Remembered."; }
+    if (name === "forget") { const n = memory.facts.length; memory.facts = memory.facts.filter(f => !f.toLowerCase().includes(String(a.text).toLowerCase())); saveMemory(); return `Forgot ${n - memory.facts.length} item(s).`; }
+    if (name === "add_deadline") {
+      if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(a.due)) return "Use the format YYYY-MM-DD HH:MM.";
+      memory.deadlines = memory.deadlines.filter(d => d.title.toLowerCase() !== a.title.toLowerCase());
+      memory.deadlines.push({title: a.title, due: a.due, alerted: []}); saveMemory(); askNotify(); return `Tracking ${a.title} due ${a.due}.`;
+    }
+    if (name === "remove_deadline") { memory.deadlines = memory.deadlines.filter(d => !d.title.toLowerCase().includes(String(a.title).toLowerCase())); saveMemory(); return "Removed."; }
+    if (name === "set_timer") {
+      const label = a.label || "timer", ms = Math.max(1, +a.minutes || 1) * 60000;
+      if (timers[label]) clearTimeout(timers[label].id);
+      timers[label] = {ends: Date.now() + ms, id: setTimeout(() => { delete timers[label]; alertOwner(`${owner}, aapka ${label} timer khatam ho gaya.`); renderPanels(); }, ms)};
+      renderPanels(); askNotify(); return `Timer ${label} set for ${a.minutes} minutes. (Keep this page open.)`;
+    }
+    if (name === "cancel_timer") { const t = timers[a.label]; if (!t) return "No such timer."; clearTimeout(t.id); delete timers[a.label]; renderPanels(); return "Cancelled."; }
+    if (name === "update_project") {
+      const p = memory.projects[a.name] || {}; if (a.left_off) p.left_off = a.left_off; if (a.notes) p.notes = a.notes;
+      memory.projects[a.name] = p; saveMemory(); return "Project saved.";
+    }
+    if (name === "device_status") {
+      const info = {time: new Date().toLocaleString(), online: navigator.onLine, device: IS_MOBILE ? "phone/tablet" : "computer"};
+      if (navigator.getBattery) { const b = await navigator.getBattery(); info.battery = Math.round(b.level * 100) + "%" + (b.charging ? " charging" : ""); }
+      return JSON.stringify(info);
+    }
+    return "Unknown tool.";
+  } catch (e) { return "Error: " + e.message; }
+}
+async function research(query) {
+  const data = await gemini({
+    systemInstruction: {parts: [{text: "Answer in 2-4 sentences with the key facts and name the sources."}]},
+    contents: [{role: "user", parts: [{text: query}]}], tools: [{googleSearch: {}}]});
+  const c = data.candidates && data.candidates[0];
+  const text = ((c && c.content && c.content.parts) || []).map(p => p.text || "").join("").trim();
+  const chunks = (c && c.groundingMetadata && c.groundingMetadata.groundingChunks) || [];
+  for (const g of chunks.slice(0, 3)) if (g.web && g.web.uri) pendingLinks.push({url: g.web.uri, label: g.web.title || "Source"});
+  return text || "No result found.";
+}
+
+// =============== the brain loop ===============
+function systemPrompt() {
+  const mem = [];
+  if (memory.facts.length) mem.push("Facts about the owner: " + memory.facts.slice(-40).join("; "));
+  for (const [n, p] of Object.entries(memory.projects).slice(-12)) mem.push(`Project ${n}: left off at ${p.left_off || "?"}. ${p.notes || ""}`);
+  if (memory.deadlines.length) mem.push("Deadlines: " + memory.deadlines.map(d => `${d.title} due ${d.due}`).join("; "));
+  return `You are J.A.R.V.I.S., ${owner}'s personal AI assistant, modelled on Tony Stark's Jarvis: calm, precise, dryly witty, loyal and polite. Address the owner as "${owner}".
+Always reply in natural Hinglish: a Hindi-English mix written in Roman letters, the way people text in India (e.g. "Ji ${owner}, timer laga diya hai."). Never use Devanagari.
+Your words are spoken aloud: 1-3 short sentences, no markdown, lists, URLs or emojis.
+You run in a web browser on the owner's ${IS_MOBILE ? "phone" : "computer"}. You can't open apps or files on the device; when the owner wants a site, video, call or message, use open_link or youtube so a link appears for them to tap, and say so.
+You hear through a microphone, so words can be misheard; if a request seems cut off, ask briefly.
+When images are attached they are a live camera photo of the owner and/or their shared screen. Use them for "what am I holding", "how do I look", "what's on my screen"; don't describe them otherwise.
+Use research for anything current or factual you're unsure of. Save lasting facts, deadlines and project progress with your tools when clearly useful. For quizzes, ask one question at a time.
+Never help with payments, passwords or OTPs. Never claim to have done something a tool didn't confirm.
+Current time: ${new Date().toLocaleString("en-IN")}.
+${mem.join("\n") || "Memory: nothing stored yet."}`;
+}
+async function think(userText, images) {
+  const parts = [{text: userText}];
+  for (const img of images) parts.push({inlineData: {mimeType: "image/jpeg", data: img}});
+  if (images.length) parts.push({text: "[Attached: live " + (visionOn() && screenOn() ? "camera photo and screen" : screenOn() ? "screen" : "camera photo") + ".]"});
+  const contents = history.slice(-20).map(h => ({role: h.role === "assistant" ? "model" : "user", parts: [{text: h.content}]}));
+  while (contents.length && contents[0].role !== "user") contents.shift();
+  contents.push({role: "user", parts});
+  const body = {systemInstruction: {parts: [{text: systemPrompt()}]}, contents, tools: [{functionDeclarations: TOOLS}],
+                generationConfig: {temperature: 0.6, ...(settings.thinking > 0 ? {thinkingConfig: {thinkingBudget: settings.thinking}} : {})}};
+  for (let step = 0; step < 8; step++) {
+    const data = await gemini(body);
+    const cand = data.candidates && data.candidates[0];
+    if (!cand || !cand.content) return `Maaf kijiye ${owner}, samajh nahi aaya. Dobara boliye?`;
+    contents.push(cand.content);
+    const cparts = cand.content.parts || [];
+    const calls = cparts.filter(p => p.functionCall).map(p => p.functionCall);
+    if (!calls.length) return cparts.filter(p => p.text && !p.thought).map(p => p.text).join("").trim() || `Ho gaya, ${owner}.`;
+    const responses = [];
+    for (const c of calls) responses.push({functionResponse: {name: c.name, response: {result: await runTool(c.name, c.args || {})}}});
+    contents.push({role: "user", parts: responses});
+  }
+  return `${owner}, isme zyada steps lag rahe hain. Thoda simple karke boliye?`;
+}
+
+let busy = false;
+async function ask(text) {
+  text = (text || "").trim(); if (!text || busy) return;
+  if (!apiKey) return setupScreen();
+  add("you", text); busy = true; setState("thinking"); pendingLinks = [];
+  let reply;
+  try { reply = await think(text, await captureImages()); }
+  catch (e) { reply = friendly(e); }
+  busy = false;
+  history.push({role: "user", content: text}, {role: "assistant", content: reply});
+  history = history.slice(-20); LS.set("history", history);
+  add("jarvis", reply); addLinks(pendingLinks);
+  await say(reply);
+  setState(""); afterReply();
+}
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; $("text").blur(); ask(t); };
+
+// =============== eyes: camera and screen ===============
+let camStream = null, screenStream = null;
+const visionOn = () => $("vision").checked && camStream;
+const screenOn = () => $("screen").checked && screenStream;
+async function startCamera() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "user", width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+    $("cam").srcObject = camStream; $("cam").style.display = "block"; LS.set("vision", true);
+  } catch (e) { $("vision").checked = false; add("alert", "Camera access nahi mila: " + e.message); }
+  chipStyles();
+}
+function stopCamera() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; $("cam").style.display = "none"; LS.set("vision", false); chipStyles(); }
+async function startScreen() {
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false});
+    screenStream.getVideoTracks()[0].onended = () => { screenStream = null; $("screen").checked = false; chipStyles(); };
+  } catch (e) { $("screen").checked = false; }
+  chipStyles();
+}
+function stopScreen() { if (screenStream) screenStream.getTracks().forEach(t => t.stop()); screenStream = null; chipStyles(); }
+function frameFrom(stream, maxW) {
+  return new Promise(res => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = stream;
+    v.onloadeddata = () => {
+      const s = Math.min(1, maxW / v.videoWidth), c = document.createElement("canvas");
+      c.width = v.videoWidth * s; c.height = v.videoHeight * s; c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      res(c.toDataURL("image/jpeg", 0.75).split(",")[1]);
+    };
+    v.play().catch(() => res(null)); setTimeout(() => res(null), 2500);
+  });
+}
+async function captureImages() {
+  const out = [];
+  if (visionOn()) { const f = await frameFrom(camStream, 640); if (f) out.push(f); }
+  if (screenOn()) { const f = await frameFrom(screenStream, 1280); if (f) out.push(f); }
+  return out;
+}
+$("vision").onchange = () => $("vision").checked ? startCamera() : stopCamera();
+$("screen").onchange = () => $("screen").checked ? startScreen() : stopScreen();
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || IS_MOBILE) $("screenChip").style.display = "none";
+function chipStyles() { for (const id of ["handsfree", "vision", "screen", "voiceOn"]) $(id).parentElement.classList.toggle("on", $(id).checked); }
+document.querySelectorAll(".chip input").forEach(i => i.addEventListener("change", chipStyles));
+
+// =============== voice out: Google Hindi voice (reads Hinglish naturally) ===============
+let voice = null, speaking = false, sayToken = 0, spokeAt = 0;
 function pickVoice() {
   const vs = speechSynthesis.getVoices();
-  voice = vs.find(v => /hi[-_]IN/i.test(v.lang) && /google/i.test(v.name))
-       || vs.find(v => /hi[-_]IN/i.test(v.lang))
-       || vs.find(v => /en[-_]IN/i.test(v.lang))
-       || vs.find(v => /^en/i.test(v.lang)) || null;
+  voice = vs.find(v => /hi[-_]IN/i.test(v.lang) && /google/i.test(v.name)) || vs.find(v => /hi[-_]IN/i.test(v.lang))
+       || vs.find(v => /en[-_]IN/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
 }
-speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
-function chunks(text) {   // Google voices cut off long sentences, so speak sentence by sentence
-  const parts = text.match(/[^.!?।]+[.!?।]*/g) || [text];
+if ("speechSynthesis" in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); }
+function chunks(text) {
   const out = [];
-  for (let p of parts) {
+  for (let p of (text.match(/[^.!?।]+[.!?।]{0,}/g) || [text])) {
     p = p.trim(); if (!p) continue;
     while (p.length > 180) { const cut = p.lastIndexOf(" ", 180) > 60 ? p.lastIndexOf(" ", 180) : 180; out.push(p.slice(0, cut)); p = p.slice(cut).trim(); }
     out.push(p);
   }
   return out;
 }
-function report(on) { if (online) api("/api/speaking", {on}).catch(() => {}); }
 function say(text) {
-  if (!$("voiceOn").checked || !text) return Promise.resolve();
+  if (!$("voiceOn").checked || !text || !("speechSynthesis" in window)) return Promise.resolve();
   if (!voice) pickVoice();
-  const my = ++sayToken;
-  speechSynthesis.cancel();
-  speaking = true; setState("speaking"); report(true);
+  pauseListening();                         // don't let Jarvis hear itself
+  const my = ++sayToken; speechSynthesis.cancel(); speaking = true; setState("speaking");
   return new Promise(res => {
     const list = chunks(text);
+    const done = () => { speaking = false; spokeAt = Date.now(); res(); };
     const next = i => {
-      if (my !== sayToken) return res();
-      if (i >= list.length) {
-        speaking = false; spokeUntil = Date.now(); awakeUntil = Date.now() + 12000;
-        report(false); setState(busy ? "thinking" : ""); return res();
-      }
+      if (my !== sayToken) return done();
+      if (i >= list.length) return done();
       const u = new SpeechSynthesisUtterance(list[i]);
       if (voice) { u.voice = voice; u.lang = voice.lang; }
-      u.rate = 1.0; u.pitch = 1.0;
-      u.onend = () => next(i + 1);
-      u.onerror = ev => { if (ev.error === "not-allowed") { activated = false; connect(); } next(i + 1); };
+      u.onend = () => next(i + 1); u.onerror = () => next(i + 1);
       speechSynthesis.speak(u);
     };
     next(0);
+    setTimeout(() => { if (my === sayToken && speaking) { speechSynthesis.cancel(); done(); } }, 6000 + text.length * 120);   // safety
   });
 }
-function hush() { sayToken++; speechSynthesis.cancel(); if (speaking) report(false); speaking = false; setState(""); }
+function hush() { sayToken++; if ("speechSynthesis" in window) speechSynthesis.cancel(); speaking = false; }
 
-// ---------------- brain ----------------
-const YESW = /^\s*(yes|yeah|yep|haan|han|ha|ji|confirm|proceed|do it|go ahead|sure|ok(ay)?|approve|हाँ|हां|जी)\b/i;
-const NOW = /^\s*(no|nope|nahi|nahin|cancel|stop|don'?t|abort|नहीं|ना)\b/i;
-async function ask(text, images) {
-  text = (text || "").trim(); if ((!text && !images) || busy) return;
-  if (!online) return connect();
-  add("you", text || "(showing camera)");
-  if (pending.length) {
-    if (YESW.test(text)) return decide(pending[0].id, true);
-    if (NOW.test(text)) return decide(pending[0].id, false);
-  }
-  busy = true; setState("thinking");
-  try {
-    const r = await api("/api/chat", {message: text || "What do you see?", history, images: images || []});
-    history.push({role: "user", content: text || "(camera image)"}, {role: "assistant", content: r.reply});
-    history = history.slice(-20);
-    add("jarvis", r.reply);
-    pending = r.pending || []; renderPending();
-    busy = false;
-    if (!r.spoken) await say(r.reply);
-  } catch (e) { add("jarvis", `I seem to have lost contact with the core, ${OWNER}. ${e.message}`); online = false; connect(); }
-  busy = false; setState(""); refresh();
-}
-async function decide(id, approve) {
-  pending = pending.filter(p => p.id !== id); renderPending();
-  busy = true; setState("thinking");
-  try {
-    const r = await api("/api/confirm", {id, approve});
-    history.push({role: "assistant", content: r.reply});
-    add("jarvis", r.reply); busy = false;
-    if (!r.spoken) await say(r.reply);
-  } catch (e) { add("jarvis", "Something went wrong: " + e.message); }
-  busy = false; setState(""); refresh();
-}
-window.decide = decide;
-$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; ask(t); };
-
-
-// ---------------- voice in: this tab's mic (fallback when background listening is off) ----------------
-const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश)/i;
-const STOPW = /^\s*(stop|wait|enough|quiet|chup|ruko|bas|रुको|बस|चुप)\b/i;
-const PAUSE_MS = 1600;
+// =============== voice in: tap-to-talk and hands-free ===============
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, micOn = false, buffer = "", interim = "", flushTimer = null, awakeUntil = 0, spokeUntil = 0, bufferDuringSpeech = false;
+const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश)/i;
+const handsfreeOn = () => $("handsfree").checked;
+let rec = null, session = null, awakeUntil = 0, wakeLock = null;
 function splitWake(t) {
   const m = t.match(WAKE); if (!m) return null;
   return (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).replace(/^[\s,.!?।:;-]+|[\s,.!?।:;-]+$/g, "").trim();
 }
-function startBrowserMic() {
-  if (!SR || micOn || serverListening) return;
-  micOn = true;
-  rec = new SR(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true;
+// One "session" = listening until a real pause (settings.pause seconds of silence), so long sentences stay whole.
+function startSession(mode) {
+  if (!SR) { add("alert", "Is browser mein voice input nahi hai. Chrome use kijiye, ya type kijiye."); return; }
+  if (busy || session) return;
+  hush();
+  session = {mode, text: "", interim: "", timer: null, startedAt: Date.now(), heardAny: false};
+  if (mode === "tap") setState("listening", "Listening… bolna shuru kijiye");
+  else if (Date.now() < awakeUntil) setState("listening");
+  listen();
+}
+function listen() {
+  if (!session) return;
+  rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true;
+  rec.continuous = !IS_MOBILE;          // phones handle short recognitions better; we chain them
   rec.onresult = e => {
-    if (!buffer && !interim) bufferDuringSpeech = speaking || Date.now() - spokeUntil < 400;
-    interim = "";
+    if (!session) return;
+    let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) buffer += " " + r[0].transcript; else interim += r[0].transcript;
+      if (r.isFinal) session.text += " " + r[0].transcript; else interim += r[0].transcript;
     }
-    const live = (buffer + " " + interim).trim();
-    if (speaking && (splitWake(live) !== null || STOPW.test(live))) hush();   // "Jarvis…" or "stop" interrupts
-    clearTimeout(flushTimer); flushTimer = setTimeout(flush, PAUSE_MS);   // wait for a real pause, not a breath
+    session.interim = interim; session.heardAny = true;
+    const live = (session.text + " " + interim).trim();
+    if (session.mode === "tap" || Date.now() < awakeUntil || splitWake(live) !== null) setState("listening", "“" + live.slice(-60) + "”");
+    clearTimeout(session.timer); session.timer = setTimeout(endSession, settings.pause * 1000);
   };
-  rec.onend = () => { if (micOn) setTimeout(() => { if (micOn && rec) try { rec.start(); } catch {} }, 250); };
-  rec.onerror = e => { if (e.error === "not-allowed") { micOn = false; statusEl.textContent = "Allow the microphone to talk to me"; } };
-  try { rec.start(); } catch {}
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      add("alert", "Microphone permission nahi mili. Browser settings mein is site ko mic allow kijiye.");
+      $("handsfree").checked = false; chipStyles(); session = null; setState("");
+    }
+  };
+  rec.onend = () => {
+    rec = null;
+    if (!session) return;
+    if (session.mode === "tap" && !session.heardAny && Date.now() - session.startedAt > 8000) { session = null; setState(""); return; }
+    setTimeout(() => { if (session && !rec) listen(); }, IS_MOBILE ? 50 : 150);   // keep listening until the pause
+  };
+  try { rec.start(); } catch { rec = null; }
 }
-function stopBrowserMic() {
-  micOn = false; clearTimeout(flushTimer); buffer = interim = "";
-  if (rec) { rec.onend = null; try { rec.abort(); } catch {} rec = null; }
-}
-function flush() {
-  if (interim.trim()) { flushTimer = setTimeout(flush, 600); return; }   // still mid-word
-  const t = buffer.trim(), during = bufferDuringSpeech;
-  buffer = ""; bufferDuringSpeech = false;
-  if (t) heard(t, during);
-}
-function heard(t, duringSpeech) {
-  if (duringSpeech || speaking) {                       // probably Jarvis's own voice; only "Jarvis…" counts
-    const c = splitWake(t);
-    if (c !== null) { hush(); if (c && !STOPW.test(c)) ask(c); else awakeUntil = Date.now() + 10000; }
-    return;
-  }
-  if (busy) return;
-  if (pending.length && (YESW.test(t) || NOW.test(t))) return ask(t);
-  let cmd = splitWake(t);
-  if (cmd === null) { if (Date.now() < awakeUntil) cmd = t; else return; }
-  if (cmd === "") { setState("listening"); say(`Ji ${OWNER}?`); return; }
+function endSession() {
+  if (!session) return;
+  if (session.interim.trim()) { session.timer = setTimeout(endSession, 600); return; }   // still mid-word
+  const s = session; session = null;
+  if (rec) { rec.onend = null; try { rec.stop(); } catch {} rec = null; }
+  const t = s.text.trim();
+  if (!t) { setState(""); return resumeListening(); }
+  if (s.mode === "tap" || Date.now() < awakeUntil) return ask(splitWake(t) ?? t);
+  const cmd = splitWake(t);                       // hands-free: only act on "Jarvis…"
+  if (cmd === null) { setState(""); return resumeListening(); }
+  if (cmd === "") { awakeUntil = Date.now() + 10000; say(`Ji ${owner}?`).then(() => { awakeUntil = Date.now() + 10000; setState(""); resumeListening(); }); return; }
   ask(cmd);
 }
+function cancelSession() {
+  if (session) { clearTimeout(session.timer); session = null; }
+  if (rec) { rec.onend = null; try { rec.abort(); } catch {} rec = null; }
+}
+function pauseListening() { cancelSession(); }
+function resumeListening() { if (handsfreeOn() && !busy && !speaking && !session) setTimeout(() => startSession("handsfree"), 250); }
+function afterReply() {
+  if (handsfreeOn() && settings.followup > 0) awakeUntil = Date.now() + settings.followup * 1000;
+  resumeListening();
+}
 reactor.onclick = () => {
-  hush();
-  if (serverListening) { api("/api/settings", {awake: true}).then(applySenses).catch(() => {}); return; }
-  awakeUntil = Date.now() + 10000; setState("listening"); startBrowserMic();
+  if (!apiKey) return setupScreen();
+  if (speaking) { hush(); setState(""); return handsfreeOn() ? (awakeUntil = Date.now() + 10000, resumeListening()) : null; }
+  if (session && session.mode === "tap") return endSession();    // tap again = send now
+  cancelSession(); startSession("tap");
 };
-if (!SR) statusEl.textContent = "Typing works; background listening uses your laptop's mic";
-connect();
+$("handsfree").onchange = async () => {
+  LS.set("handsfree", handsfreeOn()); chipStyles();
+  if (handsfreeOn()) {
+    try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+    if (IS_MOBILE) add("alert", "Hands-free on: phone ki screen on aur ye page khula rakhiye. Phone pe har restart par halki beep aa sakti hai; Tap-to-talk zyada smooth hai.");
+    resumeListening();
+  } else { cancelSession(); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+  setState("");
+};
+document.addEventListener("visibilitychange", async () => {
+  if (!document.hidden && handsfreeOn()) { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} resumeListening(); }
+});
+
+// =============== proactive alerts ===============
+function askNotify() { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
+function alertOwner(text) {
+  add("alert", text); say(text);
+  if ("Notification" in window && Notification.permission === "granted" && document.hidden) { try { new Notification("J.A.R.V.I.S.", {body: text, icon: "icon.svg"}); } catch {} }
+}
+setInterval(() => {
+  const now = Date.now(); let changed = false;
+  for (const d of memory.deadlines) {
+    const due = new Date(d.due.replace(" ", "T")).getTime(); if (isNaN(due)) continue;
+    const left = (due - now) / 3600000; d.alerted = d.alerted || [];
+    for (const [mark, label] of [[24, "kal tak"], [3, "teen ghante mein"], [0.5, "aadhe ghante mein"]]) {
+      if (left > 0 && left <= mark && !d.alerted.includes(mark)) { d.alerted.push(mark); changed = true; alertOwner(`${owner}, yaad dila doon: ${d.title} ${label} due hai.`); break; }
+    }
+  }
+  if (changed) saveMemory();
+}, 30000);
+async function updateStatus() {
+  const bits = [`Model: ${models()[0] || "—"}`, navigator.onLine ? "Online" : "Offline"];
+  try { if (navigator.getBattery) { const b = await navigator.getBattery(); bits.push(`Battery ${Math.round(b.level * 100)}%${b.charging ? " ⚡" : ""}`); } } catch {}
+  $("sys").innerHTML = bits.map(esc).join("<br>");
+}
+setInterval(updateStatus, 20000);
+
+// =============== start ===============
+function activate() {
+  overlay("");
+  for (const h of history.slice(-6)) add(h.role === "user" ? "you" : "jarvis", h.content);
+  const hr = new Date().getHours();
+  const hello = `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"} ${owner}. Saare systems online hain.`;
+  add("jarvis", hello); say(hello).then(() => { setState(""); resumeListening(); });
+  if (LS.get("vision", false)) { $("vision").checked = true; startCamera(); }
+  if (LS.get("handsfree", false) && !IS_MOBILE) { $("handsfree").checked = true; $("handsfree").onchange(); }
+  chipStyles(); updateStatus(); renderPanels();
+  $("tapHint").textContent = IS_MOBILE ? "Tap the reactor and speak · tap again to send" : "Tap the reactor and speak, or turn on Hands-free";
+}
+renderPanels();
+if (!apiKey) setupScreen();
+else {
+  overlay(`<h2>J.A.R.V.I.S.</h2><p>Welcome back, ${esc(owner)}.</p><div class="row"><button class="primary" id="boot">Activate J.A.R.V.I.S.</button><button id="bootSet">Settings</button></div>
+    <p class="note">One tap is needed so the browser lets Jarvis speak and listen.</p>`);
+  $("boot").onclick = activate; $("bootSet").onclick = settingsScreen;
+}
+setState("");
 </script>
 </body>
 </html>
