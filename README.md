@@ -1,12 +1,35 @@
-# J.A.R.V.I.S. — a laptop assistant (free, powered by Google Gemini)
+# J.A.R.V.I.S. — your personal voice assistant (free, powered by Google Gemini)
 
-**Live interface:** https://aayushkaushik512-debug.github.io/jarvis/
+There are two versions:
+
+| | **Online** (any phone or computer) | **Laptop** (controls your PC) |
+|---|---|---|
+| Open it | **https://aayushkaushik512-debug.github.io/jarvis/** | run `server.py`, then http://127.0.0.1:8765 |
+| Install | Nothing | Python + `pip install -r requirements.txt` |
+| Who can use it | Anyone, with their own free Gemini key | You, on your laptop |
+| Voice | Tap-to-talk, or hands-free "Jarvis" | Hands-free "Jarvis" from any tab or app |
+| Sees | Phone/laptop camera, shared screen (computers) | Webcam + whole screen automatically |
+| Does | Chat, research with sources, memory, deadlines, timers, links to tap (YouTube, maps, calls, messages) | All of that plus opening apps and files, volume, brightness, typing, commands |
+
+## Online version (phone or computer)
+
+1. Open **https://aayushkaushik512-debug.github.io/jarvis/** in Chrome.
+2. Get a free key at https://aistudio.google.com/api-keys (sign in with Google → **Create API key**, no card).
+3. Paste it, type your name, tap **Activate J.A.R.V.I.S.**
+4. Tap the reactor and speak (tap again to send right away). Or turn on **Hands-free** and say "Jarvis…".
+
+- Your key, memory and chat are stored **only in your browser** and sent **only to Google**. On a shared device, use ⚙ → Change / remove key.
+- On a phone, add it to your home screen (Chrome menu → **Add to Home screen**) so it opens like an app.
+- Phones pause web pages in the background, so keep Jarvis open on screen while you use it. Hands-free keeps the screen awake; tap-to-talk is smoothest on phones.
+- ⚙ Settings: model, thinking budget (0 = fastest), pause length, follow-up time, clear memory.
+
+## Laptop version
 
 A voice-first assistant modelled on Tony Stark's JARVIS. It talks with you, sees your screen, remembers your projects and deadlines, controls your laptop, and speaks up on its own when something needs your attention.
 
-It runs on **Google Gemini's free tier**, so you don't have to pay for an API key. The brain (`server.py`) runs on your laptop, because that's the only place that can open your apps and files. The live site and `http://127.0.0.1:8765` are two ways to open the same interface.
+It runs on **Google Gemini's free tier**, so you don't have to pay for an API key. The brain (`server.py`) runs on your laptop, because that's the only place that can open your apps and files. `http://127.0.0.1:8765` and https://aayushkaushik512-debug.github.io/jarvis/laptop.html are two ways to open its interface.
 
-## Capabilities
+### Laptop capabilities
 
 | Capability | Try saying |
 |---|---|
@@ -42,7 +65,7 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 
 **Keep the Jarvis tab open** — it can sit in the background. To stop Chrome from freezing it after a while: Chrome Settings → Performance → "Always keep these sites active" → add `127.0.0.1`. If the tab is closed, Jarvis still listens and answers with the laptop's Windows voice.
 
-**Using the live site:** while `server.py` is running, open https://aayushkaushik512-debug.github.io/jarvis/ and paste the pairing code printed in the terminal (it's also in `~/Jarvis/.pairing_code`). If Chrome asks to allow access to devices on your local network, choose Allow.
+**Using the laptop interface from GitHub:** while `server.py` is running, open https://aayushkaushik512-debug.github.io/jarvis/laptop.html and paste the pairing code printed in the terminal (it's also in `~/Jarvis/.pairing_code`). If Chrome asks to allow access to devices on your local network, choose Allow.
 
 ## Settings (environment variables)
 
