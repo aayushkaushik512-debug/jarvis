@@ -15,6 +15,7 @@ import io
 import json
 import os
 import platform
+import queue
 import re
 import secrets
 import shutil
@@ -25,9 +26,11 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from google import genai
 from google.genai import types
+
+from senses import NO, STOP, WAKE, YES, Camera, Microphone, Speaker, Transcriber, split_wake
 
 # ----------------------------------------------------------------- settings
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
@@ -37,6 +40,13 @@ WEB_SEARCH = os.environ.get("JARVIS_WEB_SEARCH", "1") == "1"
 OWNER = os.environ.get("JARVIS_OWNER", "sir")
 LIVE_ORIGIN = os.environ.get("JARVIS_ALLOWED_ORIGIN", "https://aayushkaushik512-debug.github.io")
 API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+BACKGROUND_VOICE = os.environ.get("JARVIS_BACKGROUND_VOICE", "1") == "1"  # laptop mic, works in any tab
+VISION = os.environ.get("JARVIS_VISION", "1") == "1"                      # webcam + screen with every command
+VOICE_LANG = os.environ.get("JARVIS_VOICE_LANG", "en-IN")                 # en-IN understands Hinglish too
+PAUSE_SECONDS = float(os.environ.get("JARVIS_PAUSE", "1.6"))              # quiet time that ends a sentence
+MIC_THRESHOLD = int(os.environ.get("JARVIS_MIC_THRESHOLD", "260"))        # lower = more sensitive mic
+FOLLOWUP_SECONDS = float(os.environ.get("JARVIS_FOLLOWUP", "12"))         # keep listening after a reply, no "Jarvis" needed
+VOICE_NAME = os.environ.get("JARVIS_VOICE", "")                           # e.g. "Ravi", "David", "George"
 
 HOME = Path.home().resolve()
 DATA = HOME / "Jarvis"
@@ -60,6 +70,24 @@ PENDING = {}            # actions waiting for the owner's "yes"
 EVENTS = []             # proactive alerts for the interface
 TIMERS = {}             # active timers
 _event_id = 0
+STATE = {"vision": VISION, "voice_on": BACKGROUND_VOICE, "lang": VOICE_LANG}
+VOICE = {"history": [], "pending": [], "awake_until": 0.0}
+UTTERANCES = queue.Queue()
+ALERT_KINDS = {"deadline", "battery", "timer", "download"}
+
+
+def _after_speaking():
+    if VOICE["awake_until"] == float("inf"):
+        VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
+
+
+SPEAKER = Speaker(on_done=_after_speaking, voice_name=VOICE_NAME)
+MIC = Microphone(lambda raw, start, end: UTTERANCES.put((raw, start, end)), PAUSE_SECONDS, MIC_THRESHOLD)
+CAMERA = Camera()
+
+
+def voice_running():
+    return STATE["voice_on"] and MIC.active
 
 
 # ----------------------------------------------------------------- memory
@@ -93,11 +121,17 @@ def memory_brief():
 
 
 # ----------------------------------------------------------------- events
-def push_event(kind, text):
+def push_event(kind, text="", spoken=None, **extra):
     global _event_id
+    if spoken is None:
+        spoken = False
+        if kind in ALERT_KINDS and voice_running() and SPEAKER.available:
+            SPEAKER.say(text)  # alerts are spoken by the laptop, so you hear them in any tab
+            spoken = True
     with LOCK:
         _event_id += 1
-        EVENTS.append({"id": _event_id, "kind": kind, "text": text, "time": dt.datetime.now().strftime("%H:%M")})
+        EVENTS.append({"id": _event_id, "kind": kind, "text": text, "spoken": spoken,
+                       "time": dt.datetime.now().strftime("%H:%M"), **extra})
         del EVENTS[:-50]
 
 
@@ -159,17 +193,35 @@ def launch(args):
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=isinstance(args, str))
 
 
-def screenshot_part():
+def screenshot_part(size=1536):
     """Capture the screen as a Gemini image Part so the model can see it."""
     import mss
     from PIL import Image
     with mss.mss() as s:
         shot = s.grab(s.monitors[1])
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
-    img.thumbnail((1536, 1536))
+    img.thumbnail((size, size))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=80)
     return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
+
+
+def vision_parts():
+    """With vision on, every command carries a live webcam photo and a screenshot."""
+    if not STATE["vision"]:
+        return []
+    parts = []
+    cam = CAMERA.jpeg()
+    if cam:
+        parts.append(types.Part.from_bytes(data=cam, mime_type="image/jpeg"))
+    try:
+        parts.append(screenshot_part(1280))
+    except Exception:
+        pass
+    if parts:
+        what = ("a live webcam photo of the owner and " if cam else "") + "their current screen"
+        parts.insert(0, types.Part.from_text(text=f"[Attached: {what}. Use them when relevant; don't describe them otherwise.]"))
+    return parts
 
 
 def press(key, times=1):
@@ -548,7 +600,11 @@ def run_tool(name, inp):
 SYSTEM = """You are J.A.R.V.I.S., the personal AI running on {owner}'s {os} laptop, modelled on Tony Stark's assistant.
 Personality: calm, precise, dryly witty, loyal, unfailingly polite. Address the owner as "{owner}".
 Everything you say is spoken aloud: 1-3 short sentences, no markdown, lists, URLs or emojis.
-Reply in the language the owner speaks (English, Hindi or Hinglish).
+Reply in the language the owner speaks (English, Hindi or Hinglish). Write Hindi in Roman letters (Hinglish),
+never Devanagari script, because your voice can only read Roman letters.
+You hear the owner through a microphone, so words can be misheard; if a command seems cut off or unclear, ask briefly.
+With vision on, messages include a live webcam photo of the owner and a screenshot. Use them for questions like
+"what am I holding", "how do I look", "what's on my screen"; don't comment on them unless it helps.
 
 How you work:
 - Think before acting, then use tools to actually do things. Chain tools for multi-step tasks.
@@ -574,12 +630,25 @@ def make_config():
                                                 now=dt.datetime.now().strftime("%A %d %B %Y, %I:%M %p"),
                                                 memory=memory_brief()),
                tools=gemini_tools(), temperature=0.6)
-    if THINKING_BUDGET != 0:
+    if THINKING_BUDGET != 0 and THINKING_OK[0]:
         cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=THINKING_BUDGET)
     return types.GenerateContentConfig(**cfg)
 
 
-def to_contents(history, message, images):
+THINKING_OK = [True]  # switched off automatically if the model refuses a thinking budget
+
+
+def generate(contents):
+    try:
+        return client.models.generate_content(model=MODEL, contents=contents, config=make_config())
+    except Exception as e:
+        if THINKING_OK[0] and "thinking" in str(e).lower():
+            THINKING_OK[0] = False
+            return client.models.generate_content(model=MODEL, contents=contents, config=make_config())
+        raise
+
+
+def to_contents(history, message, images, extra=None):
     contents = []
     for m in history[-20:]:
         role = "model" if m.get("role") == "assistant" else "user"
@@ -594,6 +663,7 @@ def to_contents(history, message, images):
             parts.append(types.Part.from_bytes(data=base64.b64decode(img.split(",")[-1]), mime_type="image/jpeg"))
         except Exception:
             pass
+    parts.extend(extra or [])
     contents.append(types.Content(role="user", parts=parts))
     return contents
 
@@ -601,7 +671,7 @@ def to_contents(history, message, images):
 def think(contents):
     pending_out = []
     for _ in range(12):
-        resp = client.models.generate_content(model=MODEL, contents=contents, config=make_config())
+        resp = generate(contents)
         cand = resp.candidates[0] if resp.candidates else None
         if not cand or not cand.content:
             return f"I didn't catch that, {OWNER}. Could you repeat it?", pending_out
@@ -633,6 +703,130 @@ def think(contents):
         if images:
             contents.append(types.Content(role="user", parts=images))
     return f"This is taking more steps than I'd like, {OWNER}. Shall I keep going?", pending_out
+
+
+def friendly_error(e):
+    msg = str(e)
+    if "API key" in msg or "API_KEY" in msg or "PERMISSION" in msg or "401" in msg:
+        return "My API key was rejected. Please check GEMINI_API_KEY."
+    if "RESOURCE_EXHAUSTED" in msg or "429" in msg or "quota" in msg.lower():
+        return f"I've hit the free usage limit for now, {OWNER}. Please try again in a minute."
+    if "NOT_FOUND" in msg and "model" in msg.lower():
+        return "That Gemini model isn't available. Set JARVIS_MODEL to the model named in the error."
+    return f"I ran into a problem: {msg[:200]}"
+
+
+def confirm_action(aid, approve):
+    action = PENDING.pop(aid, None)
+    VOICE["pending"] = [p for p in VOICE["pending"] if p["id"] != aid]
+    if not action:
+        return f"I have nothing waiting for approval, {OWNER}."
+    if not approve:
+        return f"Very well, {OWNER}. Cancelled."
+    name, inp = action
+    result = run_tool(name, inp)
+    contents = [types.Content(role="user", parts=[types.Part.from_text(
+        text=f"The owner approved {name} with {json.dumps(inp)}. Result:\n{result}\nReport the outcome in one sentence.")])]
+    try:
+        reply, _ = think(contents)
+    except Exception:
+        reply = f"Done, {OWNER}. {str(result)[:150]}"
+    return reply
+
+
+# ----------------------------------------------------------------- background voice
+def speak(text):
+    if SPEAKER.available:
+        VOICE["awake_until"] = float("inf")  # stay awake while talking; the follow-up window starts when speech ends
+        SPEAKER.say(text)
+    else:
+        VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
+
+
+def voice_process(cmd, heard):
+    push_event("heard", heard, spoken=True)
+    contents = to_contents(VOICE["history"], cmd, [], vision_parts())
+    try:
+        reply, pending = think(contents)
+    except Exception as e:
+        reply, pending = friendly_error(e), []
+    VOICE["history"] = (VOICE["history"] + [{"role": "user", "content": cmd}, {"role": "assistant", "content": reply}])[-20:]
+    if pending:
+        VOICE["pending"] = pending
+    push_event("voice", spoken=SPEAKER.available, reply=reply, pending=pending)
+    speak(reply)
+
+
+def voice_resolve(approve, heard):
+    p = VOICE["pending"][0]
+    push_event("heard", heard, spoken=True)
+    reply = confirm_action(p["id"], approve)
+    push_event("voice", spoken=SPEAKER.available, reply=reply, resolved=p["id"])
+    speak(reply)
+
+
+def handle_heard(text, during_speech=False):
+    if during_speech or SPEAKER.speaking:
+        # Jarvis is talking: only "Jarvis…" or "stop" interrupts; everything else is probably its own voice
+        if STOP.search(text) or WAKE.search(text):
+            SPEAKER.stop()
+            cmd = split_wake(text)
+            if cmd and not STOP.search(cmd):
+                voice_process(cmd, text)
+            else:
+                VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
+        return
+    if VOICE["pending"]:
+        if YES.search(text):
+            return voice_resolve(True, text)
+        if NO.search(text):
+            return voice_resolve(False, text)
+    cmd = split_wake(text)
+    if cmd is None:
+        if time.time() < VOICE["awake_until"]:
+            cmd = text  # follow-up right after a reply: no need to say "Jarvis" again
+        else:
+            return
+    if cmd == "":
+        reply = f"Yes, {OWNER}?"
+        push_event("voice", spoken=SPEAKER.available, reply=reply, you=text)
+        speak(reply)
+        return
+    voice_process(cmd, text)
+
+
+def voice_worker():
+    try:
+        transcribe = Transcriber()
+    except Exception as e:
+        MIC.error = f"Speech recognition is missing ({e}). Run: pip install -r requirements.txt"
+        MIC.stop()
+        return
+    while True:
+        raw, start, end = UTTERANCES.get()
+        if not STATE["voice_on"]:
+            continue
+        try:
+            text = transcribe(raw, STATE["lang"])
+        except Exception as e:
+            MIC.error = f"Speech service problem (check internet): {e}"
+            time.sleep(1)
+            continue
+        if MIC.error.startswith("Speech service"):
+            MIC.error = ""
+        if not text:
+            continue
+        try:
+            handle_heard(text, during_speech=SPEAKER.overlaps(start, end))
+        except Exception as e:
+            print("voice:", e)
+
+
+def senses_status():
+    return {"voice": voice_running(), "voice_on": STATE["voice_on"], "voice_error": MIC.error,
+            "vision": STATE["vision"], "camera": CAMERA.jpeg() is not None, "camera_error": CAMERA.error,
+            "lang": STATE["lang"], "speaking": SPEAKER.speaking, "tts": SPEAKER.available,
+            "awake": time.time() < VOICE["awake_until"]}
 
 
 # ----------------------------------------------------------------- web server
@@ -669,45 +863,60 @@ def index():
 
 @app.get("/api/ping")
 def ping():
-    return jsonify({"ok": True, "owner": OWNER, "model": MODEL, "thinking": THINKING_BUDGET, "os": OS})
+    return jsonify({"ok": True, "owner": OWNER, "model": MODEL, "thinking": THINKING_BUDGET, "os": OS,
+                    "senses": senses_status()})
+
+
+def _speak_if_laptop_voice(reply):
+    if voice_running() and SPEAKER.available:
+        speak(reply)
+        return True
+    return False
 
 
 @app.post("/api/chat")
 def chat():
     data = request.get_json(force=True)
     history = [m for m in data.get("history", [])[-20:] if m.get("role") in ("user", "assistant") and m.get("content")]
-    contents = to_contents(history, data.get("message", ""), data.get("images", []))
+    contents = to_contents(history, data.get("message", ""), data.get("images", []), vision_parts())
     try:
         reply, pending = think(contents)
     except Exception as e:
-        msg = str(e)
-        if "API key" in msg or "API_KEY" in msg or "PERMISSION" in msg or "401" in msg:
-            reply = "My API key was rejected. Please check GEMINI_API_KEY."
-        elif "RESOURCE_EXHAUSTED" in msg or "429" in msg or "quota" in msg.lower():
-            reply = f"I've hit the free usage limit for now, {OWNER}. Please try again in a minute."
-        else:
-            reply = f"I ran into a problem: {msg[:200]}"
-        pending = []
-    return jsonify({"reply": reply, "pending": pending})
+        reply, pending = friendly_error(e), []
+    return jsonify({"reply": reply, "pending": pending, "spoken": _speak_if_laptop_voice(reply)})
 
 
 @app.post("/api/confirm")
 def confirm():
     data = request.get_json(force=True)
-    action = PENDING.pop(data.get("id", ""), None)
-    if not action:
-        return jsonify({"reply": f"I have nothing waiting for approval, {OWNER}."})
-    if not data.get("approve"):
-        return jsonify({"reply": f"Very well, {OWNER}. Cancelled."})
-    name, inp = action
-    result = run_tool(name, inp)
-    contents = [types.Content(role="user", parts=[types.Part.from_text(
-        text=f"The owner approved {name} with {json.dumps(inp)}. Result:\n{result}\nReport the outcome in one sentence.")])]
-    try:
-        reply, _ = think(contents)
-    except Exception as e:
-        reply = f"It ran, but I had trouble summarising: {str(e)[:150]}"
-    return jsonify({"reply": reply})
+    reply = confirm_action(data.get("id", ""), bool(data.get("approve")))
+    return jsonify({"reply": reply, "spoken": _speak_if_laptop_voice(reply)})
+
+
+@app.post("/api/settings")
+def settings():
+    d = request.get_json(force=True)
+    if "vision" in d:
+        STATE["vision"] = bool(d["vision"])
+        CAMERA.start() if STATE["vision"] else CAMERA.stop()
+    if "voice" in d:
+        STATE["voice_on"] = bool(d["voice"])
+        MIC.start() if STATE["voice_on"] else MIC.stop()
+    if d.get("lang") in ("en-IN", "hi-IN", "en-US", "en-GB"):
+        STATE["lang"] = d["lang"]
+    if d.get("awake"):
+        SPEAKER.stop()
+        VOICE["awake_until"] = time.time() + 10
+    time.sleep(0.4)
+    return jsonify(senses_status())
+
+
+@app.get("/api/camera.jpg")
+def camera_jpg():
+    frame = CAMERA.jpeg()
+    if not frame:
+        return Response(status=204)
+    return Response(frame, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/events")
@@ -736,6 +945,7 @@ def dashboard():
         "timers": [{"label": k, "minutes_left": max(0, round((v["ends"] - time.time()) / 60, 1))} for k, v in TIMERS.items()],
         "pending": [{"id": k, "description": describe(*v)} for k, v in PENDING.items()],
         "facts": len(mem["facts"]),
+        "senses": senses_status(),
     })
 
 
@@ -743,6 +953,13 @@ if __name__ == "__main__":
     if not API_KEY:
         raise SystemExit("Set GEMINI_API_KEY first. Get a FREE key at https://aistudio.google.com/api-keys")
     threading.Thread(target=monitor, daemon=True).start()
+    SPEAKER.start()
+    threading.Thread(target=voice_worker, daemon=True).start()
+    if STATE["voice_on"]:
+        MIC.start()
+    if STATE["vision"]:
+        CAMERA.start()
+    time.sleep(1.5)
     print(f"""
   ╔══════════════════════════════════════════════════╗
     J.A.R.V.I.S. online  (Google Gemini)
@@ -750,6 +967,9 @@ if __name__ == "__main__":
     Live:   {LIVE_ORIGIN}/jarvis/
     Pairing code for the live site:  {TOKEN}
     Thinking budget: {THINKING_BUDGET} tokens   Model: {MODEL}
+    Background listening: {"ON - say 'Jarvis' from any tab" if MIC.active else ("OFF" if not STATE["voice_on"] else "problem: " + MIC.error)}
+    Voice: {SPEAKER.voice_label or "not available"}
+    Vision: {"ON (camera + screen)" if STATE["vision"] and not CAMERA.error else ("OFF" if not STATE["vision"] else "problem: " + CAMERA.error)}
   ╚══════════════════════════════════════════════════╝
 """)
     webbrowser.open(f"http://127.0.0.1:{PORT}")
