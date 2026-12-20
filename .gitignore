@@ -1,0 +1,4 @@
+.env
+*.local.bat
+__pycache__/
+*.pyc
