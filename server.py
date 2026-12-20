@@ -9,6 +9,7 @@ Get a FREE API key at https://aistudio.google.com/api-keys  (no card needed).
 Start:  set GEMINI_API_KEY, then  python server.py
 """
 import base64
+import collections
 import datetime as dt
 import fnmatch
 import io
@@ -47,6 +48,9 @@ PAUSE_SECONDS = float(os.environ.get("JARVIS_PAUSE", "1.6"))              # quie
 MIC_THRESHOLD = int(os.environ.get("JARVIS_MIC_THRESHOLD", "260"))        # lower = more sensitive mic
 FOLLOWUP_SECONDS = float(os.environ.get("JARVIS_FOLLOWUP", "12"))         # keep listening after a reply, no "Jarvis" needed
 VOICE_NAME = os.environ.get("JARVIS_VOICE", "")                           # e.g. "Ravi", "David", "George"
+LAPTOP_VOICE = os.environ.get("JARVIS_LAPTOP_VOICE", "0") == "1"         # 1 = always use the Windows voice instead of the browser's
+FALLBACK_MODELS = [m.strip() for m in os.environ.get(
+    "JARVIS_FALLBACK_MODELS", "gemini-flash-lite-latest,gemini-flash-latest,gemini-3.5-flash").split(",") if m.strip()]
 
 HOME = Path.home().resolve()
 DATA = HOME / "Jarvis"
@@ -81,13 +85,77 @@ def _after_speaking():
         VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
 
 
-SPEAKER = Speaker(on_done=_after_speaking, voice_name=VOICE_NAME)
+SPEAKER = Speaker(on_done=_after_speaking, voice_name=VOICE_NAME)  # laptop voice, used only when no Jarvis page is open
+SUBSCRIBERS = []  # open Jarvis pages listening for events
+
+
+class BrowserVoice:
+    """The Jarvis page speaks with Chrome's natural Google Hindi voice; it tells the server when it starts and stops."""
+
+    def __init__(self, on_done):
+        self.on_done = on_done
+        self._speaking, self._start, self._deadline = False, None, 0.0
+        self.intervals = collections.deque(maxlen=30)
+
+    @property
+    def available(self):
+        return len(SUBSCRIBERS) > 0
+
+    @property
+    def speaking(self):
+        if self._speaking and time.time() > self._deadline:
+            self.finished()  # the page never reported back; don't stay "speaking" forever
+        return self._speaking
+
+    def expect(self, text, seconds=None):
+        now = time.time()
+        if not self._speaking:
+            self._speaking, self._start, self._deadline = True, now, now
+        self._deadline = max(self._deadline, now) + (seconds if seconds is not None else 4 + len(text) / 11)
+
+    def finished(self):
+        if self._speaking:
+            self._speaking = False
+            self.intervals.append((self._start, time.time() + 0.4))
+            if self.on_done:
+                self.on_done()
+
+    def stop(self):
+        push_event("hush", spoken=True)
+        if self._speaking:
+            self._speaking = False
+            self.intervals.append((self._start, time.time() + 0.4))
+
+    def overlaps(self, start, end):
+        if self._speaking and self._start and end > self._start + 0.1:
+            return True
+        return any(start < b - 0.25 and end > a + 0.1 for a, b in list(self.intervals))
+
+
+BROWSER = BrowserVoice(_after_speaking)
 MIC = Microphone(lambda raw, start, end: UTTERANCES.put((raw, start, end)), PAUSE_SECONDS, MIC_THRESHOLD)
 CAMERA = Camera()
 
 
 def voice_running():
     return STATE["voice_on"] and MIC.active
+
+
+def jarvis_speaking():
+    return SPEAKER.speaking or BROWSER.speaking
+
+
+def heard_own_voice(start, end):
+    return SPEAKER.overlaps(start, end) or BROWSER.overlaps(start, end)
+
+
+def hush_all():
+    SPEAKER.stop()
+    BROWSER.stop()
+
+
+def use_laptop_voice():
+    return SPEAKER.available and (LAPTOP_VOICE or not BROWSER.available)
 
 
 # ----------------------------------------------------------------- memory
@@ -125,14 +193,23 @@ def push_event(kind, text="", spoken=None, **extra):
     global _event_id
     if spoken is None:
         spoken = False
-        if kind in ALERT_KINDS and voice_running() and SPEAKER.available:
-            SPEAKER.say(text)  # alerts are spoken by the laptop, so you hear them in any tab
-            spoken = True
+        if kind in ALERT_KINDS:
+            if use_laptop_voice():
+                SPEAKER.say(text)
+                spoken = True
+            elif BROWSER.available:
+                BROWSER.expect(text)  # the page will say it
     with LOCK:
         _event_id += 1
-        EVENTS.append({"id": _event_id, "kind": kind, "text": text, "spoken": spoken,
-                       "time": dt.datetime.now().strftime("%H:%M"), **extra})
+        event = {"id": _event_id, "kind": kind, "text": text, "spoken": spoken,
+                 "time": dt.datetime.now().strftime("%H:%M"), **extra}
+        EVENTS.append(event)
         del EVENTS[:-50]
+        for q in SUBSCRIBERS:
+            try:
+                q.put_nowait(event)
+            except queue.Full:
+                pass
 
 
 def battery():
@@ -315,11 +392,9 @@ def describe(name, inp):
 
 def web_research(query):
     try:
-        r = client.models.generate_content(
-            model=MODEL, contents=query,
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                system_instruction="Answer in 2-4 sentences with the key facts, and name the sources."))
+        r = generate(query, lambda: types.GenerateContentConfig(
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+            system_instruction="Answer in 2-4 sentences with the key facts, and name the sources."))
         return (r.text or "No result.")[:4000]
     except Exception as e:
         return f"Research error: {e}"
@@ -600,8 +675,8 @@ def run_tool(name, inp):
 SYSTEM = """You are J.A.R.V.I.S., the personal AI running on {owner}'s {os} laptop, modelled on Tony Stark's assistant.
 Personality: calm, precise, dryly witty, loyal, unfailingly polite. Address the owner as "{owner}".
 Everything you say is spoken aloud: 1-3 short sentences, no markdown, lists, URLs or emojis.
-Reply in the language the owner speaks (English, Hindi or Hinglish). Write Hindi in Roman letters (Hinglish),
-never Devanagari script, because your voice can only read Roman letters.
+Always reply in natural Hinglish: a Hindi-English mix written in Roman letters, the way people text in India
+(e.g. "Ji sir, YouTube khol diya hai." or "Aapki screen pe ek Python error hai, line 12 pe."). Never use Devanagari.
 You hear the owner through a microphone, so words can be misheard; if a command seems cut off or unclear, ask briefly.
 With vision on, messages include a live webcam photo of the owner and a screenshot. Use them for questions like
 "what am I holding", "how do I look", "what's on my screen"; don't comment on them unless it helps.
@@ -636,16 +711,41 @@ def make_config():
 
 
 THINKING_OK = [True]  # switched off automatically if the model refuses a thinking budget
+MODELS = [MODEL] + [m for m in FALLBACK_MODELS if m != MODEL]
+DEAD_MODELS = set()
+BUSY = ("503", "UNAVAILABLE", "500", "INTERNAL", "overloaded", "429", "RESOURCE_EXHAUSTED", "DEADLINE", "timed out")
 
 
-def generate(contents):
-    try:
-        return client.models.generate_content(model=MODEL, contents=contents, config=make_config())
-    except Exception as e:
-        if THINKING_OK[0] and "thinking" in str(e).lower():
-            THINKING_OK[0] = False
-            return client.models.generate_content(model=MODEL, contents=contents, config=make_config())
-        raise
+def generate(contents, config_fn=None):
+    """Call Gemini; if a model is busy (503) or retired (404), quietly try the next one."""
+    config_fn = config_fn or make_config
+    last = None
+    for attempt in range(3):
+        for m in list(MODELS):
+            if m in DEAD_MODELS:
+                continue
+            try:
+                resp = client.models.generate_content(model=m, contents=contents, config=config_fn())
+                if MODELS[0] != m:  # stick with the model that answered
+                    MODELS.remove(m)
+                    MODELS.insert(0, m)
+                return resp
+            except Exception as e:
+                last, msg = e, str(e)
+                if THINKING_OK[0] and "thinking" in msg.lower():
+                    THINKING_OK[0] = False
+                    try:
+                        return client.models.generate_content(model=m, contents=contents, config=config_fn())
+                    except Exception as e2:
+                        last, msg = e2, str(e2)
+                if "NOT_FOUND" in msg or "404" in msg:
+                    DEAD_MODELS.add(m)
+                    continue
+                if any(k in msg for k in BUSY):
+                    continue
+                raise
+        time.sleep(1 + attempt)
+    raise last
 
 
 def to_contents(history, message, images, extra=None):
@@ -710,7 +810,9 @@ def friendly_error(e):
     if "API key" in msg or "API_KEY" in msg or "PERMISSION" in msg or "401" in msg:
         return "My API key was rejected. Please check GEMINI_API_KEY."
     if "RESOURCE_EXHAUSTED" in msg or "429" in msg or "quota" in msg.lower():
-        return f"I've hit the free usage limit for now, {OWNER}. Please try again in a minute."
+        return f"Sir, free limit abhi poori ho gayi hai. Ek minute baad try kijiye."
+    if "503" in msg or "UNAVAILABLE" in msg or "overloaded" in msg:
+        return f"Sir, Google ke servers abhi busy hain. Thodi der mein dobara boliye."
     if "NOT_FOUND" in msg and "model" in msg.lower():
         return "That Gemini model isn't available. Set JARVIS_MODEL to the model named in the error."
     return f"I ran into a problem: {msg[:200]}"
@@ -736,11 +838,17 @@ def confirm_action(aid, approve):
 
 # ----------------------------------------------------------------- background voice
 def speak(text):
-    if SPEAKER.available:
+    """Say a reply. Returns True if the laptop spoke it, False if the Jarvis page should."""
+    if use_laptop_voice():
         VOICE["awake_until"] = float("inf")  # stay awake while talking; the follow-up window starts when speech ends
         SPEAKER.say(text)
-    else:
-        VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
+        return True
+    if BROWSER.available:
+        VOICE["awake_until"] = float("inf")
+        BROWSER.expect(text)
+        return False
+    VOICE["awake_until"] = time.time() + FOLLOWUP_SECONDS
+    return False
 
 
 def voice_process(cmd, heard):
@@ -753,23 +861,21 @@ def voice_process(cmd, heard):
     VOICE["history"] = (VOICE["history"] + [{"role": "user", "content": cmd}, {"role": "assistant", "content": reply}])[-20:]
     if pending:
         VOICE["pending"] = pending
-    push_event("voice", spoken=SPEAKER.available, reply=reply, pending=pending)
-    speak(reply)
+    push_event("voice", spoken=speak(reply), reply=reply, pending=pending)
 
 
 def voice_resolve(approve, heard):
     p = VOICE["pending"][0]
     push_event("heard", heard, spoken=True)
     reply = confirm_action(p["id"], approve)
-    push_event("voice", spoken=SPEAKER.available, reply=reply, resolved=p["id"])
-    speak(reply)
+    push_event("voice", spoken=speak(reply), reply=reply, resolved=p["id"])
 
 
 def handle_heard(text, during_speech=False):
-    if during_speech or SPEAKER.speaking:
+    if during_speech or jarvis_speaking():
         # Jarvis is talking: only "Jarvis…" or "stop" interrupts; everything else is probably its own voice
         if STOP.search(text) or WAKE.search(text):
-            SPEAKER.stop()
+            hush_all()
             cmd = split_wake(text)
             if cmd and not STOP.search(cmd):
                 voice_process(cmd, text)
@@ -788,9 +894,8 @@ def handle_heard(text, during_speech=False):
         else:
             return
     if cmd == "":
-        reply = f"Yes, {OWNER}?"
-        push_event("voice", spoken=SPEAKER.available, reply=reply, you=text)
-        speak(reply)
+        reply = f"Ji {OWNER}?"
+        push_event("voice", spoken=speak(reply), reply=reply, you=text)
         return
     voice_process(cmd, text)
 
@@ -817,7 +922,7 @@ def voice_worker():
         if not text:
             continue
         try:
-            handle_heard(text, during_speech=SPEAKER.overlaps(start, end))
+            handle_heard(text, during_speech=heard_own_voice(start, end))
         except Exception as e:
             print("voice:", e)
 
@@ -825,7 +930,8 @@ def voice_worker():
 def senses_status():
     return {"voice": voice_running(), "voice_on": STATE["voice_on"], "voice_error": MIC.error,
             "vision": STATE["vision"], "camera": CAMERA.jpeg() is not None, "camera_error": CAMERA.error,
-            "lang": STATE["lang"], "speaking": SPEAKER.speaking, "tts": SPEAKER.available,
+            "lang": STATE["lang"], "speaking": jarvis_speaking(), "tts": SPEAKER.available or BROWSER.available,
+            "voice_out": "laptop" if use_laptop_voice() else "browser",
             "awake": time.time() < VOICE["awake_until"]}
 
 
@@ -839,7 +945,8 @@ def guard():
         abort(403)  # only this server's page and your GitHub Pages site may talk to Jarvis
     if request.method == "OPTIONS":
         return
-    if request.path.startswith("/api/") and request.headers.get("X-Jarvis-Token") != TOKEN:
+    token = request.headers.get("X-Jarvis-Token") or (request.args.get("token") if request.path == "/api/stream" else None)
+    if request.path.startswith("/api/") and token != TOKEN:
         abort(401)
 
 
@@ -863,15 +970,57 @@ def index():
 
 @app.get("/api/ping")
 def ping():
-    return jsonify({"ok": True, "owner": OWNER, "model": MODEL, "thinking": THINKING_BUDGET, "os": OS,
-                    "senses": senses_status()})
+    return jsonify({"ok": True, "owner": OWNER, "model": MODELS[0], "thinking": THINKING_BUDGET, "os": OS,
+                    "senses": senses_status(), "last_event": _event_id})
 
 
 def _speak_if_laptop_voice(reply):
-    if voice_running() and SPEAKER.available:
-        speak(reply)
-        return True
-    return False
+    return speak(reply) if voice_running() else False
+
+
+@app.get("/api/stream")
+def stream():
+    """Server-sent events: replies and alerts reach the page instantly, even when its tab is in the background."""
+    q = queue.Queue(maxsize=200)
+    try:
+        after = int(request.headers.get("Last-Event-ID") or request.args.get("after") or 0)
+    except ValueError:
+        after = 0
+    with LOCK:
+        SUBSCRIBERS.append(q)
+        backlog = [e for e in EVENTS if e["id"] > after]
+
+    def gen():
+        last = after
+        try:
+            yield "retry: 2000\n\n"
+            for e in backlog:
+                last = e["id"]
+                yield f"id: {e['id']}\ndata: {json.dumps(e)}\n\n"
+            while True:
+                try:
+                    e = q.get(timeout=15)
+                except queue.Empty:
+                    yield ": keep-alive\n\n"
+                    continue
+                if e["id"] > last:
+                    last = e["id"]
+                    yield f"id: {e['id']}\ndata: {json.dumps(e)}\n\n"
+        finally:
+            with LOCK:
+                if q in SUBSCRIBERS:
+                    SUBSCRIBERS.remove(q)
+
+    return Response(gen(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/speaking")
+def speaking_report():
+    if request.get_json(force=True).get("on"):
+        BROWSER.expect("", seconds=90)
+    else:
+        BROWSER.finished()
+    return jsonify({"ok": True})
 
 
 @app.post("/api/chat")
@@ -905,7 +1054,7 @@ def settings():
     if d.get("lang") in ("en-IN", "hi-IN", "en-US", "en-GB"):
         STATE["lang"] = d["lang"]
     if d.get("awake"):
-        SPEAKER.stop()
+        hush_all()
         VOICE["awake_until"] = time.time() + 10
     time.sleep(0.4)
     return jsonify(senses_status())
@@ -968,7 +1117,7 @@ if __name__ == "__main__":
     Pairing code for the live site:  {TOKEN}
     Thinking budget: {THINKING_BUDGET} tokens   Model: {MODEL}
     Background listening: {"ON - say 'Jarvis' from any tab" if MIC.active else ("OFF" if not STATE["voice_on"] else "problem: " + MIC.error)}
-    Voice: {SPEAKER.voice_label or "not available"}
+    Voice: Google Hindi voice in the Jarvis page (laptop voice "{SPEAKER.voice_label or 'none'}" only if no page is open)
     Vision: {"ON (camera + screen)" if STATE["vision"] and not CAMERA.error else ("OFF" if not STATE["vision"] else "problem: " + CAMERA.error)}
   ╚══════════════════════════════════════════════════╝
 """)
