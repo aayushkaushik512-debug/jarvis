@@ -964,7 +964,7 @@ def cors(resp):
 
 @app.get("/")
 def index():
-    html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+    html = (UI_DIR / "laptop.html").read_text(encoding="utf-8")
     return html.replace("__JARVIS_TOKEN__", TOKEN).replace("__OWNER__", OWNER)
 
 
