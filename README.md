@@ -11,7 +11,7 @@ It runs on **Google Gemini's free tier**, so you don't have to pay for an API ke
 | Capability | Try saying |
 |---|---|
 | Background listening | Uses your laptop's microphone, so "Jarvis…" works from any tab, any app, or with the browser minimised |
-| Natural conversation | Long sentences stay whole (it waits for a real pause). After a reply, keep talking for 12 seconds without saying "Jarvis" again. "Jarvis, stop" interrupts. English, Hindi or Hinglish |
+| Natural Hinglish conversation | Replies in Hinglish with Chrome's natural Google Hindi voice. Long sentences stay whole (it waits for a real pause). After a reply, keep talking for 12 seconds without saying "Jarvis" again. "Jarvis, stop" interrupts |
 | Always-on vision | Camera and screen are attached to every command: "What am I holding?" · "What's this error on my screen?" · "How do I look?" |
 | App control | "Open VS Code" · "Open Spotify" |
 | Web research | "Research the latest gut microbiome papers" — answers with sources via Google Search |
@@ -38,7 +38,9 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 5. Start it:
    - **Windows:** double-click `start-jarvis.bat` (it asks for your key).
    - **macOS/Linux:** `./start-jarvis.sh`
-6. Chrome opens `http://127.0.0.1:8765`. Allow the microphone and say **"Jarvis"**.
+6. Chrome opens `http://127.0.0.1:8765`. Click **Activate J.A.R.V.I.S.** once (Chrome needs one click before a page can talk), then say **"Jarvis"** from any tab.
+
+**Keep the Jarvis tab open** — it can sit in the background. To stop Chrome from freezing it after a while: Chrome Settings → Performance → "Always keep these sites active" → add `127.0.0.1`. If the tab is closed, Jarvis still listens and answers with the laptop's Windows voice.
 
 **Using the live site:** while `server.py` is running, open https://aayushkaushik512-debug.github.io/jarvis/ and paste the pairing code printed in the terminal (it's also in `~/Jarvis/.pairing_code`). If Chrome asks to allow access to devices on your local network, choose Allow.
 
@@ -49,14 +51,16 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 | `GEMINI_API_KEY` | — | Required. Free, from aistudio.google.com |
 | `JARVIS_THINKING_BUDGET` | `2048` | Thinking tokens per step. Higher = deeper but slower; `0` = off; `-1` = automatic |
 | `JARVIS_MODEL` | `gemini-3.5-flash-lite` | Gemini model (free tier) |
+| `JARVIS_FALLBACK_MODELS` | `gemini-flash-lite-latest,gemini-flash-latest,gemini-3.5-flash` | Tried automatically when the main model is busy (503) or retired |
 | `JARVIS_WEB_SEARCH` | `1` | Web research with Google Search (`0` to turn off) |
 | `JARVIS_BACKGROUND_VOICE` | `1` | Listen through the laptop mic in any tab (`0` = only in the Jarvis tab) |
 | `JARVIS_VISION` | `1` | Camera + screen with every command (`0` = off; camera light goes off) |
-| `JARVIS_VOICE_LANG` | `en-IN` | Speech language. `en-IN` understands Hinglish; `hi-IN` for Hindi |
+| `JARVIS_VOICE_LANG` | `en-IN` | Speech recognition language. `en-IN` understands Hinglish |
+| `JARVIS_LAPTOP_VOICE` | `0` | `1` = always use the Windows voice instead of the browser's Google Hindi voice |
 | `JARVIS_PAUSE` | `1.6` | Seconds of quiet that end a sentence. Raise to `2.2` if it still cuts you off |
 | `JARVIS_MIC_THRESHOLD` | `260` | Mic sensitivity. Lower (e.g. `150`) if it misses you; higher (e.g. `500`) in a noisy room |
 | `JARVIS_FOLLOWUP` | `12` | Seconds it keeps listening after a reply without "Jarvis" (`0` = always need "Jarvis") |
-| `JARVIS_VOICE` | — | Windows voice name, e.g. `Ravi`, `David`, `George` |
+| `JARVIS_VOICE` | — | Windows voice used when no Jarvis tab is open, e.g. `Ravi`, `David` |
 | `JARVIS_OWNER` | `sir` | What Jarvis calls you |
 | `JARVIS_PORT` | `8765` | Local port |
 
