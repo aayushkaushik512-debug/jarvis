@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root { --c:#3fd8ff; --c2:#0a84c8; --warn:#ffb547; --bg:#02070d; --dim:#6b8ca3; --panel:rgba(6,30,50,.55); }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 30%, #06243f 0%, var(--bg) 62%);
+         color:#d9f6ff; font-family:"Segoe UI",system-ui,sans-serif; overflow-x:hidden; }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(63,216,255,.03) 0 1px, transparent 1px 4px); }
+  .grid { display:grid; grid-template-columns:260px 1fr 260px; gap:18px; max-width:1300px; margin:0 auto; padding:18px; min-height:100vh; }
+  @media (max-width:980px){ .grid{ grid-template-columns:1fr; } .side{ order:2; } }
+  header { text-align:center; margin-top:6px; }
+  h1 { margin:0; letter-spacing:.6em; font-weight:300; color:var(--c); font-size:24px; text-shadow:0 0 14px var(--c); }
+  #status { color:var(--dim); font-size:12px; letter-spacing:.22em; margin-top:6px; text-transform:uppercase; }
+  .center { display:flex; flex-direction:column; align-items:center; min-width:0; }
+  .reactor { position:relative; width:230px; height:230px; margin:26px 0 18px; cursor:pointer; flex-shrink:0; }
+  .ring { position:absolute; border-radius:50%; border:2px solid var(--c); opacity:.35; }
+  .r1 { inset:0; border-style:dashed; animation:spin 18s linear infinite; }
+  .r2 { inset:22px; border-width:6px; border-color:var(--c2) transparent var(--c) transparent; opacity:.75; animation:spin 6s linear infinite reverse; }
+  .r3 { inset:50px; border-width:1px; animation:spin 10s linear infinite; }
+  .core { position:absolute; inset:80px; border-radius:50%; background:radial-gradient(circle,#fff 0%,var(--c) 35%,transparent 72%); box-shadow:0 0 40px var(--c); }
+  .listening .core { animation:pulse 1s ease-in-out infinite; }
+  .thinking .r2 { animation-duration:1s; } .thinking .r3 { animation-duration:2s; }
+  .speaking .core { animation:pulse .35s ease-in-out infinite; }
+  .offline .core { background:radial-gradient(circle,#556 0%,#334 40%,transparent 72%); box-shadow:none; }
+  .offline .ring { animation-play-state:paused; border-color:#345; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes pulse { 50% { transform:scale(1.25); } }
+  #log { width:100%; max-width:720px; flex:1; overflow-y:auto; max-height:38vh; padding:0 6px; }
+  .msg { margin:10px 0; line-height:1.5; white-space:pre-wrap; }
+  .you { color:var(--dim); text-align:right; } .you::before { content:"YOU · "; font-size:11px; letter-spacing:.15em; }
+  .jarvis::before { content:"JARVIS · "; color:var(--c); font-size:11px; letter-spacing:.15em; }
+  .alert { color:var(--warn); } .alert::before { content:"ALERT · "; font-size:11px; letter-spacing:.15em; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; color:var(--dim); font-size:12.5px; }
+  select, input[type=text], input[type=password] { background:#031424; border:1px solid #12405e; color:#e6f9ff; border-radius:8px; outline:none; }
+  select { padding:4px 6px; }
+  form { display:flex; gap:8px; width:100%; max-width:720px; margin:14px 0 8px; }
+  input[type=text], input[type=password] { flex:1; padding:12px 14px; font-size:15px; }
+  input:focus { border-color:var(--c); }
+  button { background:transparent; border:1px solid var(--c); color:var(--c); padding:10px 14px; border-radius:8px; cursor:pointer; font-size:14px; }
+  button:hover { background:rgba(63,216,255,.1); }
+  .side { display:flex; flex-direction:column; gap:14px; }
+  .panel { background:var(--panel); border:1px solid #0f3a57; border-radius:10px; padding:12px 14px; }
+  .panel h3 { margin:0 0 8px; font-size:11px; letter-spacing:.25em; color:var(--c); font-weight:600; }
+  .panel .item { font-size:13px; margin:6px 0; color:#bfe9fb; }
+  .panel .sub { color:var(--dim); font-size:12px; }
+  .empty { color:#47657a; font-size:12px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .approve { border:1px solid var(--warn); border-radius:8px; padding:10px; margin:6px 0; color:#ffd89a; font-size:13px; }
+  .approve button { border-color:var(--warn); color:var(--warn); padding:5px 10px; margin:6px 6px 0 0; font-size:12px; }
+  #overlay { position:fixed; inset:0; background:rgba(1,6,12,.93); display:none; align-items:center; justify-content:center; z-index:9; padding:20px; }
+  .card { max-width:560px; background:#041726; border:1px solid #12405e; border-radius:12px; padding:26px; line-height:1.55; }
+  .card h2 { margin-top:0; color:var(--c); font-weight:400; letter-spacing:.2em; }
+  code { background:#0a2236; padding:2px 6px; border-radius:4px; color:#9fe8ff; }
+  a { color:var(--c); }
+  video { display:none; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <aside class="side">
+    <div class="panel"><h3>SYSTEM</h3><div class="kv" id="sys"><span>Core</span><span>connecting…</span></div></div>
+    <div class="panel"><h3>APPROVALS</h3><div id="pending"><div class="empty">Nothing waiting</div></div></div>
+    <div class="panel"><h3>TIMERS</h3><div id="timers"><div class="empty">No timers running</div></div></div>
+  </aside>
+
+  <main class="center">
+    <header><h1>J.A.R.V.I.S.</h1><div id="status">Initialising</div></header>
+    <div class="reactor offline" id="reactor" title="Click to talk">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" id="wake" checked> Listen for “Jarvis”</label>
+      <label><input type="checkbox" id="voiceOn" checked> Speak replies</label>
+      <label>Language <select id="lang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी / Hinglish</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label>
+    </div>
+    <div id="log"></div>
+    <form id="form">
+      <input type="text" id="text" placeholder="Speak, or type a command…" autocomplete="off">
+      <button type="button" id="camBtn" title="Show Jarvis something through your camera">Show</button>
+      <button>Send</button>
+    </form>
+    <div class="controls"><span>Say “Jarvis, stop” to interrupt</span><a href="#" id="unpair">Change pairing code</a></div>
+  </main>
+
+  <aside class="side">
+    <div class="panel"><h3>DEADLINES</h3><div id="deadlines"><div class="empty">None tracked</div></div></div>
+    <div class="panel"><h3>PROJECTS</h3><div id="projects"><div class="empty">None yet — say “I'm working on…”</div></div></div>
+    <div class="panel"><h3>MEMORY</h3><div id="facts" class="sub">—</div></div>
+  </aside>
+</div>
+
+<div id="overlay"><div class="card" id="card"></div></div>
+<video id="cam" autoplay playsinline muted></video>
+
+<script>
+// ---------------- connection ----------------
+const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
+const BASE = LOCAL ? "" : "http://127.0.0.1:8765";
+const INJECTED = "__JARVIS_TOKEN__";
+let TOKEN = LOCAL && !INJECTED.startsWith("__") ? INJECTED : localStorage.getItem("jarvisPairing");
+let OWNER = "__OWNER__".startsWith("__") ? "sir" : "__OWNER__";
+const $ = id => document.getElementById(id);
+const reactor = $("reactor"), statusEl = $("status"), log = $("log");
+let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0;
+
+function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
+function setupScreen(reason) {
+  overlay(`<h2>J.A.R.V.I.S. CORE</h2>
+  <p>${reason}</p>
+  <p>Jarvis's brain runs on your laptop, so it can open your apps and files. This page is only the interface.</p>
+  <ol>
+    <li>Download the code: <a href="https://github.com/aayushkaushik512-debug/jarvis/archive/refs/heads/main.zip">jarvis-main.zip</a></li>
+    <li>Install: <code>pip install -r requirements.txt</code></li>
+    <li>Set your key: <code>ANTHROPIC_API_KEY=sk-ant-…</code> (from console.anthropic.com)</li>
+    <li>Run <code>python server.py</code> — it prints a <b>pairing code</b></li>
+  </ol>
+  <form id="pairForm"><input type="password" id="pairInput" placeholder="Paste pairing code" autocomplete="off"><button>Connect</button></form>
+  <p class="sub" style="color:#6b8ca3">If Chrome asks to allow access to devices on your local network, choose Allow. Or simply open <code>http://127.0.0.1:8765</code>.</p>`);
+  $("pairForm").onsubmit = e => { e.preventDefault(); TOKEN = $("pairInput").value.trim(); localStorage.setItem("jarvisPairing", TOKEN); connect(); };
+}
+$("unpair").onclick = e => { e.preventDefault(); localStorage.removeItem("jarvisPairing"); TOKEN = null; setupScreen("Enter a new pairing code."); };
+
+async function api(path, body) {
+  const r = await fetch(BASE + path, {method: body ? "POST" : "GET",
+    headers: {"Content-Type": "application/json", "X-Jarvis-Token": TOKEN || ""}, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { const e = new Error("pairing"); e.code = 401; throw e; }
+  if (!r.ok) throw new Error("Core responded " + r.status);
+  return r.json();
+}
+async function connect() {
+  if (!TOKEN) return setupScreen("Not connected yet.");
+  try {
+    const p = await api("/api/ping");
+    OWNER = p.owner; online = true; overlay("");
+    setState("");
+    refresh();
+    if (!connect.greeted) {
+      connect.greeted = true;
+      const h = new Date().getHours();
+      const hello = `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}, ${OWNER}. All systems are online.`;
+      add("jarvis", hello); say(hello);
+    }
+  } catch (e) {
+    online = false; reactor.classList.add("offline");
+    setupScreen(e.code === 401 ? "That pairing code didn't match. Check the code printed by server.py." : "I can't reach the Jarvis core on this laptop.");
+  }
+}
+
+// ---------------- display ----------------
+function setState(s, text) {
+  reactor.className = "reactor " + (online ? s : "offline");
+  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || 'Say “Jarvis” or click the reactor');
+}
+function add(cls, text) {
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function list(el, items, fmt, empty) { $(el).innerHTML = items.length ? items.map(fmt).join("") : `<div class="empty">${empty}</div>`; }
+function renderPending() {
+  list("pending", pending, p => `<div class="approve">${esc(p.description)}<br>
+    <button onclick="decide('${p.id}',true)">Approve</button><button onclick="decide('${p.id}',false)">Cancel</button></div>`, "Nothing waiting");
+}
+async function refresh() {
+  if (!online) return;
+  try {
+    const d = await api("/api/dashboard");
+    $("sys").innerHTML = `<span>Core</span><span style="color:#5df2a4">online</span>` +
+      Object.entries(d.status).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}</span><span>${esc(v)}</span>`).join("");
+    list("deadlines", d.deadlines, x => `<div class="item">${esc(x.title)}<div class="sub">${esc(x.due)}</div></div>`, "None tracked");
+    list("projects", d.projects, x => `<div class="item">${esc(x.name)}<div class="sub">${esc(x.left_off || "")}</div></div>`, "None yet — say “I'm working on…”");
+    list("timers", d.timers, x => `<div class="item">${esc(x.label)} <span class="sub">${x.minutes_left} min left</span></div>`, "No timers running");
+    $("facts").textContent = `${d.facts} things remembered`;
+    pending = d.pending; renderPending();
+  } catch (e) { if (e.code !== 401) { online = false; connect(); } }
+}
+setInterval(refresh, 8000);
+
+// proactive alerts from the core
+setInterval(async () => {
+  if (!online) return;
+  try {
+    const ev = await api("/api/events?after=" + lastEvent);
+    for (const e of ev) {
+      lastEvent = Math.max(lastEvent, e.id);
+      if (!pollEvents.first) { add("alert", e.text); history.push({role: "assistant", content: e.text}); await say(e.text); }
+    }
+    pollEvents.first = false;
+  } catch {}
+}, 5000);
+function pollEvents() {} pollEvents.first = true;
+
+// ---------------- voice out ----------------
+let voice = null;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices(), lang = $("lang").value;
+  if (lang.startsWith("hi")) { voice = vs.find(v => /hi-IN/i.test(v.lang)) || null; return; }
+  voice = vs.find(v => /en-GB/i.test(v.lang) && /daniel|george|ryan|arthur|male/i.test(v.name))
+       || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+}
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+function say(text) {
+  if (!$("voiceOn").checked) return Promise.resolve();
+  return new Promise(res => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) u.voice = voice; u.rate = 1.03; u.pitch = 0.9;
+    speaking = true; setState("speaking");
+    u.onend = u.onerror = () => { speaking = false; setState(busy ? "thinking" : ""); res(); };
+    speechSynthesis.speak(u);
+  });
+}
+function hush() { speechSynthesis.cancel(); speaking = false; setState(""); }
+
+// ---------------- brain ----------------
+async function ask(text, images) {
+  text = (text || "").trim(); if ((!text && !images) || busy) return;
+  if (!online) return connect();
+  add("you", text || "(showing camera)");
+  if (pending.length) {
+    if (/^(yes|yeah|yep|haan|ha|confirm|proceed|do it|go ahead|sure|ok(ay)?|approve)\b/i.test(text)) return decide(pending[0].id, true);
+    if (/^(no|nope|nahi|cancel|stop|don't|abort)\b/i.test(text)) return decide(pending[0].id, false);
+  }
+  busy = true; setState("thinking");
+  try {
+    const r = await api("/api/chat", {message: text || "What do you see?", history, images: images || []});
+    history.push({role: "user", content: text || "(camera image)"}, {role: "assistant", content: r.reply});
+    history = history.slice(-20);
+    add("jarvis", r.reply);
+    pending = r.pending || []; renderPending();
+    busy = false; await say(r.reply);
+  } catch (e) { add("jarvis", `I seem to have lost contact with the core, ${OWNER}. ${e.message}`); online = false; connect(); }
+  busy = false; setState(""); refresh();
+}
+async function decide(id, approve) {
+  pending = pending.filter(p => p.id !== id); renderPending();
+  busy = true; setState("thinking");
+  try {
+    const r = await api("/api/confirm", {id, approve});
+    history.push({role: "assistant", content: r.reply});
+    add("jarvis", r.reply); busy = false; await say(r.reply);
+  } catch (e) { add("jarvis", "Something went wrong: " + e.message); }
+  busy = false; setState(""); refresh();
+}
+window.decide = decide;
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; ask(t); };
+
+// camera: show Jarvis an object or a whiteboard (only when you press Show)
+$("camBtn").onclick = async () => {
+  const v = $("cam");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {width: 1280}});
+    v.srcObject = stream; await new Promise(r => setTimeout(r, 900));
+    const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    stream.getTracks().forEach(t => t.stop());
+    const q = $("text").value || "What am I showing you?"; $("text").value = "";
+    ask(q, [c.toDataURL("image/jpeg", 0.8)]);
+  } catch (e) { add("jarvis", "I couldn't access the camera: " + e.message); }
+};
+
+// ---------------- voice in ----------------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, awake = false;
+if (!SR) statusEl.textContent = "Voice needs Chrome or Edge — typing works";
+else {
+  const start = () => { try { rec.start(); } catch {} };
+  const build = () => {
+    rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = e => {
+      const t = e.results[e.results.length - 1][0].transcript.trim();
+      const m = t.match(/^(hey |ok |okay )?jarvis[,.!]?\s*(.*)$/i);
+      if (speaking) {                                   // barge-in
+        if (m || /^(stop|wait|ruko|enough|quiet)\b/i.test(t)) { hush(); if (m && m[2] && !/^(stop|wait)\b/i.test(m[2])) ask(m[2]); }
+        return;
+      }
+      if (busy) return;
+      if (pending.length) return ask(t);
+      if (awake) { awake = false; return ask(t); }
+      if (m) { if (m[2]) return ask(m[2]); awake = true; setState("listening"); say(`Yes, ${OWNER}?`); }
+    };
+    rec.onend = () => { if ($("wake").checked || awake) setTimeout(start, 250); };
+    rec.onerror = e => { if (e.error === "not-allowed") statusEl.textContent = "Allow the microphone to talk to me"; };
+  };
+  build(); start();
+  $("lang").onchange = () => { pickVoice(); try { rec.onend = null; rec.abort(); } catch {} build(); start(); };
+  reactor.onclick = () => { hush(); awake = true; setState("listening"); start(); };
+}
+connect();
+</script>
+</body>
+</html>
