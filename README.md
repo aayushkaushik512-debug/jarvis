@@ -10,18 +10,18 @@ It runs on **Google Gemini's free tier**, so you don't have to pay for an API ke
 
 | Capability | Try saying |
 |---|---|
-| Voice conversation, interruptible | "Jarvis…" then talk. "Jarvis, stop" cuts it off mid-sentence. English, Hindi or Hinglish |
-| Screen awareness | "What's this error on my screen?" · "Explain this graph" |
-| Camera | Press **Show** and hold up a whiteboard or object: "What am I showing you?" |
+| Background listening | Uses your laptop's microphone, so "Jarvis…" works from any tab, any app, or with the browser minimised |
+| Natural conversation | Long sentences stay whole (it waits for a real pause). After a reply, keep talking for 12 seconds without saying "Jarvis" again. "Jarvis, stop" interrupts. English, Hindi or Hinglish |
+| Always-on vision | Camera and screen are attached to every command: "What am I holding?" · "What's this error on my screen?" · "How do I look?" |
 | App control | "Open VS Code" · "Open Spotify" |
 | Web research | "Research the latest gut microbiome papers" — answers with sources via Google Search |
 | File management | "Find my bioinformatics assignment" · "Read that PDF and summarise it" · "Move all PDFs in Downloads into Documents/Papers" (asks first) |
-| Document creation | "Write a lab report outline and save it" -> saved in `~/Jarvis/Documents` and opened |
+| Document creation | "Write a lab report outline and save it" → saved in `~/Jarvis/Documents` and opened |
 | Study support | "Quiz me on Unit 3 of probability, one question at a time" · "Start a 45-minute study session" |
 | Coding help | "Run my tests" · "git status in my project folder" (asks first) |
 | Long-term memory | "Remember I prefer short answers" · "Forget that" |
-| Projects / where you left off | "I'm working on the oncotripsy paper" -> opens its files, tells you where you stopped, mentions its deadlines |
-| Deadlines and proactive alerts | "My P&S exam is on 5 Jan at 10 am" -> warned a day, 3 hours and 30 minutes before. Low-battery warnings too |
+| Projects / where you left off | "I'm working on the oncotripsy paper" → opens its files, tells you where you stopped, mentions its deadlines |
+| Deadlines and proactive alerts | "My P&S exam is on 5 Jan at 10 am" → warned a day, 3 hours and 30 minutes before. Low-battery warnings too |
 | Background tasks | Timers, "Tell me when the dataset finishes downloading" |
 | Laptop controls | Volume, mute, brightness, play/pause, next track, system status |
 | Typing | "Type 'meeting at 5' into this window" (asks first) |
@@ -33,7 +33,7 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 
 1. Install Python 3.10+ and Chrome (or Edge).
 2. Get a **free** API key: go to https://aistudio.google.com/api-keys, sign in with your Google account, and click **Create API key**. No card needed. It starts with `AIza`.
-3. Download this repo (Code -> Download ZIP) and unzip it.
+3. Download this repo (Code → Download ZIP) and unzip it.
 4. In the folder: `pip install -r requirements.txt`
 5. Start it:
    - **Windows:** double-click `start-jarvis.bat` (it asks for your key).
@@ -46,12 +46,23 @@ Deep thinking is on by default (`JARVIS_THINKING_BUDGET=2048`), so Jarvis reason
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | - | Required. Free, from aistudio.google.com |
+| `GEMINI_API_KEY` | — | Required. Free, from aistudio.google.com |
 | `JARVIS_THINKING_BUDGET` | `2048` | Thinking tokens per step. Higher = deeper but slower; `0` = off; `-1` = automatic |
-| `JARVIS_MODEL` | `gemini-2.5-flash` | Gemini model (free tier) |
+| `JARVIS_MODEL` | `gemini-3.5-flash-lite` | Gemini model (free tier) |
 | `JARVIS_WEB_SEARCH` | `1` | Web research with Google Search (`0` to turn off) |
+| `JARVIS_BACKGROUND_VOICE` | `1` | Listen through the laptop mic in any tab (`0` = only in the Jarvis tab) |
+| `JARVIS_VISION` | `1` | Camera + screen with every command (`0` = off; camera light goes off) |
+| `JARVIS_VOICE_LANG` | `en-IN` | Speech language. `en-IN` understands Hinglish; `hi-IN` for Hindi |
+| `JARVIS_PAUSE` | `1.6` | Seconds of quiet that end a sentence. Raise to `2.2` if it still cuts you off |
+| `JARVIS_MIC_THRESHOLD` | `260` | Mic sensitivity. Lower (e.g. `150`) if it misses you; higher (e.g. `500`) in a noisy room |
+| `JARVIS_FOLLOWUP` | `12` | Seconds it keeps listening after a reply without "Jarvis" (`0` = always need "Jarvis") |
+| `JARVIS_VOICE` | — | Windows voice name, e.g. `Ravi`, `David`, `George` |
 | `JARVIS_OWNER` | `sir` | What Jarvis calls you |
 | `JARVIS_PORT` | `8765` | Local port |
+
+The **Background listening** and **Vision** switches in the interface turn these on and off while it runs.
+
+**Privacy:** with vision on, the camera stays on (its light will be lit) and a webcam photo plus a screenshot go to Google Gemini with each command. Turn Vision off when you don't want that.
 
 Set one permanently on Windows: `setx GEMINI_API_KEY "AIza..."` (then open a new terminal).
 
@@ -73,4 +84,4 @@ Press Win+R, type `shell:startup`, and put a shortcut to `start-jarvis.bat` ther
 
 ## Not included yet
 
-Gmail and Google Calendar (need extra sign-in setup), smart-home devices and always-on camera monitoring.
+Gmail and Google Calendar (need extra sign-in setup) and smart-home devices.
