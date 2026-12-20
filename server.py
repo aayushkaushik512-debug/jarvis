@@ -31,7 +31,7 @@ from google.genai import types
 
 # ----------------------------------------------------------------- settings
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
-MODEL = os.environ.get("JARVIS_MODEL", "gemini-2.5-flash")
+MODEL = os.environ.get("JARVIS_MODEL", "gemini-3.5-flash-lite")
 THINKING_BUDGET = int(os.environ.get("JARVIS_THINKING_BUDGET", "2048"))  # Gemini thinking tokens; 0 = off, -1 = dynamic
 WEB_SEARCH = os.environ.get("JARVIS_WEB_SEARCH", "1") == "1"
 OWNER = os.environ.get("JARVIS_OWNER", "sir")
