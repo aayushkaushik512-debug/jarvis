@@ -59,12 +59,16 @@
   code { background:#0a2236; padding:2px 6px; border-radius:4px; color:#9fe8ff; }
   a { color:var(--c); }
   video { display:none; }
+  #camView { width:100%; border-radius:8px; display:none; background:#000; margin-bottom:6px; transform:scaleX(-1); }
+  .controls label.off { opacity:.45; }
+  .awake .ring.r1 { border-color:#5df2a4; opacity:.6; }
 </style>
 </head>
 <body>
 <div class="grid">
   <aside class="side">
     <div class="panel"><h3>SYSTEM</h3><div class="kv" id="sys"><span>Core</span><span>connecting…</span></div></div>
+    <div class="panel"><h3>EYES</h3><img id="camView" alt="Jarvis camera view"><div id="eyesStatus" class="sub">Vision off</div></div>
     <div class="panel"><h3>APPROVALS</h3><div id="pending"><div class="empty">Nothing waiting</div></div></div>
     <div class="panel"><h3>TIMERS</h3><div id="timers"><div class="empty">No timers running</div></div></div>
   </aside>
@@ -75,7 +79,9 @@
       <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div>
     </div>
     <div class="controls">
-      <label><input type="checkbox" id="wake" checked> Listen for “Jarvis”</label>
+      <label title="Jarvis listens through your laptop's microphone, so it hears you in any tab or app"><input type="checkbox" id="bgVoice" checked> Background listening (any tab)</label>
+      <label title="Every command includes a webcam photo and a screenshot"><input type="checkbox" id="vision" checked> Vision (camera + screen)</label>
+      <label id="wakeLabel" title="Used only when background listening is off"><input type="checkbox" id="wake" checked> Listen in this tab</label>
       <label><input type="checkbox" id="voiceOn" checked> Speak replies</label>
       <label>Language <select id="lang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी / Hinglish</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label>
     </div>
@@ -85,7 +91,7 @@
       <button type="button" id="camBtn" title="Show Jarvis something through your camera">Show</button>
       <button>Send</button>
     </form>
-    <div class="controls"><span>Say “Jarvis, stop” to interrupt</span><a href="#" id="unpair">Change pairing code</a></div>
+    <div class="controls"><span>Say “Jarvis, stop” to interrupt · after a reply, just keep talking for a few seconds</span><a href="#" id="unpair">Change pairing code</a></div>
   </main>
 
   <aside class="side">
@@ -107,7 +113,8 @@ let TOKEN = LOCAL && !INJECTED.startsWith("__") ? INJECTED : localStorage.getIte
 let OWNER = "__OWNER__".startsWith("__") ? "sir" : "__OWNER__";
 const $ = id => document.getElementById(id);
 const reactor = $("reactor"), statusEl = $("status"), log = $("log");
-let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0;
+let history = [], pending = [], busy = false, speaking = false, online = false, lastEvent = 0, firstPoll = true;
+let senses = {}, serverListening = false, state = "";
 
 function overlay(html) { $("card").innerHTML = html; $("overlay").style.display = html ? "flex" : "none"; }
 function setupScreen(reason) {
@@ -138,7 +145,7 @@ async function connect() {
   try {
     const p = await api("/api/ping");
     OWNER = p.owner; online = true; overlay("");
-    setState("");
+    applySenses(p.senses);
     refresh();
     if (!connect.greeted) {
       connect.greeted = true;
@@ -152,10 +159,53 @@ async function connect() {
   }
 }
 
+// ---------------- senses (laptop mic, voice, camera) ----------------
+function applySenses(s) {
+  if (!s) return;
+  senses = s;
+  $("bgVoice").checked = !!s.voice_on;
+  $("vision").checked = !!s.vision;
+  serverListening = !!s.voice;
+  $("wakeLabel").classList.toggle("off", serverListening);
+  if (serverListening) stopBrowserMic();
+  else if ($("wake").checked) startBrowserMic();
+  $("eyesStatus").textContent = !s.vision ? "Vision off" :
+    (s.camera_error ? s.camera_error : (s.camera ? "Watching you and your screen" : "Starting camera…"));
+  if (!s.vision) $("camView").style.display = "none";
+  if (!busy && !speaking) setState(s.speaking ? "speaking" : (s.awake ? "listening" : ""));
+}
+function idleText() {
+  if (serverListening) return senses.awake ? "Listening… go ahead" : "Listening in the background — say “Jarvis” from any tab";
+  if (senses.voice_on && senses.voice_error) return senses.voice_error + " — using this tab's mic instead";
+  return micOn ? 'Say “Jarvis” or click the reactor' : "Click the reactor to talk";
+}
+$("bgVoice").onchange = async () => { try { applySenses(await api("/api/settings", {voice: $("bgVoice").checked})); } catch {} };
+$("vision").onchange = async () => { try { applySenses(await api("/api/settings", {vision: $("vision").checked})); } catch {} };
+$("wake").onchange = () => { if ($("wake").checked && !serverListening) startBrowserMic(); else stopBrowserMic(); setState(""); };
+
+// live camera preview
+setInterval(async () => {
+  if (!online || !senses.vision || document.hidden) return;
+  try {
+    const r = await fetch(BASE + "/api/camera.jpg?t=" + Date.now(), {headers: {"X-Jarvis-Token": TOKEN || ""}});
+    if (r.status !== 200) return;
+    const url = URL.createObjectURL(await r.blob()), img = $("camView"), old = img.src;
+    img.src = url; img.style.display = "block";
+    if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+  } catch {}
+}, 1000);
+
+// keep in sync with the laptop (speaking / listening / errors)
+setInterval(async () => {
+  if (!online) return;
+  try { applySenses((await api("/api/ping")).senses); } catch (e) { if (e.code !== 401) { online = false; connect(); } }
+}, 2000);
+
 // ---------------- display ----------------
 function setState(s, text) {
-  reactor.className = "reactor " + (online ? s : "offline");
-  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || 'Say “Jarvis” or click the reactor');
+  state = s;
+  reactor.className = "reactor " + (online ? s : "offline") + (senses.awake && serverListening ? " awake" : "");
+  statusEl.textContent = text || ({listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…"}[s] || idleText());
 }
 function add(cls, text) {
   const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
@@ -182,25 +232,36 @@ async function refresh() {
 }
 setInterval(refresh, 8000);
 
-// proactive alerts from the core
+// events from the laptop: what it heard, its replies, proactive alerts
 setInterval(async () => {
   if (!online) return;
   try {
     const ev = await api("/api/events?after=" + lastEvent);
     for (const e of ev) {
       lastEvent = Math.max(lastEvent, e.id);
-      if (!pollEvents.first) { add("alert", e.text); history.push({role: "assistant", content: e.text}); await say(e.text); }
+      if (firstPoll) continue;
+      if (e.kind === "heard") {
+        add("you", e.text); history.push({role: "user", content: e.text}); setState("thinking");
+      } else if (e.kind === "voice") {
+        if (e.you) add("you", e.you);
+        add("jarvis", e.reply); history.push({role: "assistant", content: e.reply});
+        if (e.pending && e.pending.length) { pending = e.pending; renderPending(); }
+        if (!e.spoken) await say(e.reply); else setState("speaking");
+      } else {
+        add("alert", e.text); history.push({role: "assistant", content: e.text});
+        if (!e.spoken) await say(e.text);
+      }
+      history = history.slice(-20);
     }
-    pollEvents.first = false;
+    firstPoll = false;
   } catch {}
-}, 5000);
-function pollEvents() {} pollEvents.first = true;
+}, 1200);
 
-// ---------------- voice out ----------------
+// ---------------- voice out (browser, used when the laptop isn't speaking) ----------------
 let voice = null;
 function pickVoice() {
   const vs = speechSynthesis.getVoices(), lang = $("lang").value;
-  if (lang.startsWith("hi")) { voice = vs.find(v => /hi-IN/i.test(v.lang)) || null; return; }
+  if (lang.startsWith("hi")) { voice = vs.find(v => /hi-IN/i.test(v.lang)) || vs.find(v => /en-IN/i.test(v.lang)) || null; return; }
   voice = vs.find(v => /en-GB/i.test(v.lang) && /daniel|george|ryan|arthur|male/i.test(v.name))
        || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
 }
@@ -212,20 +273,22 @@ function say(text) {
     const u = new SpeechSynthesisUtterance(text);
     if (voice) u.voice = voice; u.rate = 1.03; u.pitch = 0.9;
     speaking = true; setState("speaking");
-    u.onend = u.onerror = () => { speaking = false; setState(busy ? "thinking" : ""); res(); };
+    u.onend = u.onerror = () => { speaking = false; spokeUntil = Date.now(); awakeUntil = Date.now() + 12000; setState(busy ? "thinking" : ""); res(); };
     speechSynthesis.speak(u);
   });
 }
 function hush() { speechSynthesis.cancel(); speaking = false; setState(""); }
 
 // ---------------- brain ----------------
+const YESW = /^\s*(yes|yeah|yep|haan|han|ha|ji|confirm|proceed|do it|go ahead|sure|ok(ay)?|approve|हाँ|हां|जी)\b/i;
+const NOW = /^\s*(no|nope|nahi|nahin|cancel|stop|don'?t|abort|नहीं|ना)\b/i;
 async function ask(text, images) {
   text = (text || "").trim(); if ((!text && !images) || busy) return;
   if (!online) return connect();
   add("you", text || "(showing camera)");
   if (pending.length) {
-    if (/^(yes|yeah|yep|haan|ha|confirm|proceed|do it|go ahead|sure|ok(ay)?|approve)\b/i.test(text)) return decide(pending[0].id, true);
-    if (/^(no|nope|nahi|cancel|stop|don't|abort)\b/i.test(text)) return decide(pending[0].id, false);
+    if (YESW.test(text)) return decide(pending[0].id, true);
+    if (NOW.test(text)) return decide(pending[0].id, false);
   }
   busy = true; setState("thinking");
   try {
@@ -234,7 +297,8 @@ async function ask(text, images) {
     history = history.slice(-20);
     add("jarvis", r.reply);
     pending = r.pending || []; renderPending();
-    busy = false; await say(r.reply);
+    busy = false;
+    if (!r.spoken) await say(r.reply);
   } catch (e) { add("jarvis", `I seem to have lost contact with the core, ${OWNER}. ${e.message}`); online = false; connect(); }
   busy = false; setState(""); refresh();
 }
@@ -244,15 +308,18 @@ async function decide(id, approve) {
   try {
     const r = await api("/api/confirm", {id, approve});
     history.push({role: "assistant", content: r.reply});
-    add("jarvis", r.reply); busy = false; await say(r.reply);
+    add("jarvis", r.reply); busy = false;
+    if (!r.spoken) await say(r.reply);
   } catch (e) { add("jarvis", "Something went wrong: " + e.message); }
   busy = false; setState(""); refresh();
 }
 window.decide = decide;
 $("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; ask(t); };
 
-// camera: show Jarvis an object or a whiteboard (only when you press Show)
+// "Show": with vision on, the laptop camera is already attached to every command
 $("camBtn").onclick = async () => {
+  const q = $("text").value || "What am I showing you?"; $("text").value = "";
+  if (senses.vision && senses.camera) return ask(q);
   const v = $("cam");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({video: {width: 1280}});
@@ -260,38 +327,73 @@ $("camBtn").onclick = async () => {
     const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext("2d").drawImage(v, 0, 0);
     stream.getTracks().forEach(t => t.stop());
-    const q = $("text").value || "What am I showing you?"; $("text").value = "";
     ask(q, [c.toDataURL("image/jpeg", 0.8)]);
   } catch (e) { add("jarvis", "I couldn't access the camera: " + e.message); }
 };
 
-// ---------------- voice in ----------------
+// ---------------- voice in: this tab's mic (fallback when background listening is off) ----------------
+const WAKE = /(?:\b(?:hey|hi|ok|okay|hello|hai)\s+)?(?:\b(?:jarvis|jarviss|jarvish|jarves|jarvees|jarvas|jervis|jarwis|jaarvis|jarbis|javis)\b|जार्विस|जारविस|जर्विस|जार्वेस|जारवीस|जाविस|जार्विश)/i;
+const STOPW = /^\s*(stop|wait|enough|quiet|chup|ruko|bas|रुको|बस|चुप)\b/i;
+const PAUSE_MS = 1600;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, awake = false;
-if (!SR) statusEl.textContent = "Voice needs Chrome or Edge — typing works";
-else {
-  const start = () => { try { rec.start(); } catch {} };
-  const build = () => {
-    rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = false;
-    rec.onresult = e => {
-      const t = e.results[e.results.length - 1][0].transcript.trim();
-      const m = t.match(/^(hey |ok |okay )?jarvis[,.!]?\s*(.*)$/i);
-      if (speaking) {                                   // barge-in
-        if (m || /^(stop|wait|ruko|enough|quiet)\b/i.test(t)) { hush(); if (m && m[2] && !/^(stop|wait)\b/i.test(m[2])) ask(m[2]); }
-        return;
-      }
-      if (busy) return;
-      if (pending.length) return ask(t);
-      if (awake) { awake = false; return ask(t); }
-      if (m) { if (m[2]) return ask(m[2]); awake = true; setState("listening"); say(`Yes, ${OWNER}?`); }
-    };
-    rec.onend = () => { if ($("wake").checked || awake) setTimeout(start, 250); };
-    rec.onerror = e => { if (e.error === "not-allowed") statusEl.textContent = "Allow the microphone to talk to me"; };
-  };
-  build(); start();
-  $("lang").onchange = () => { pickVoice(); try { rec.onend = null; rec.abort(); } catch {} build(); start(); };
-  reactor.onclick = () => { hush(); awake = true; setState("listening"); start(); };
+let rec = null, micOn = false, buffer = "", interim = "", flushTimer = null, awakeUntil = 0, spokeUntil = 0, bufferDuringSpeech = false;
+function splitWake(t) {
+  const m = t.match(WAKE); if (!m) return null;
+  return (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).replace(/^[\s,.!?।:;-]+|[\s,.!?।:;-]+$/g, "").trim();
 }
+function startBrowserMic() {
+  if (!SR || micOn || serverListening) return;
+  micOn = true;
+  rec = new SR(); rec.lang = $("lang").value; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    if (!buffer && !interim) bufferDuringSpeech = speaking || Date.now() - spokeUntil < 400;
+    interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) buffer += " " + r[0].transcript; else interim += r[0].transcript;
+    }
+    const live = (buffer + " " + interim).trim();
+    if (speaking && (splitWake(live) !== null || STOPW.test(live))) hush();   // "Jarvis…" or "stop" interrupts
+    clearTimeout(flushTimer); flushTimer = setTimeout(flush, PAUSE_MS);   // wait for a real pause, not a breath
+  };
+  rec.onend = () => { if (micOn) setTimeout(() => { if (micOn && rec) try { rec.start(); } catch {} }, 250); };
+  rec.onerror = e => { if (e.error === "not-allowed") { micOn = false; statusEl.textContent = "Allow the microphone to talk to me"; } };
+  try { rec.start(); } catch {}
+}
+function stopBrowserMic() {
+  micOn = false; clearTimeout(flushTimer); buffer = interim = "";
+  if (rec) { rec.onend = null; try { rec.abort(); } catch {} rec = null; }
+}
+function flush() {
+  if (interim.trim()) { flushTimer = setTimeout(flush, 600); return; }   // still mid-word
+  const t = buffer.trim(), during = bufferDuringSpeech;
+  buffer = ""; bufferDuringSpeech = false;
+  if (t) heard(t, during);
+}
+function heard(t, duringSpeech) {
+  if (duringSpeech || speaking) {                       // probably Jarvis's own voice; only "Jarvis…" counts
+    const c = splitWake(t);
+    if (c !== null) { hush(); if (c && !STOPW.test(c)) ask(c); else awakeUntil = Date.now() + 10000; }
+    return;
+  }
+  if (busy) return;
+  if (pending.length && (YESW.test(t) || NOW.test(t))) return ask(t);
+  let cmd = splitWake(t);
+  if (cmd === null) { if (Date.now() < awakeUntil) cmd = t; else return; }
+  if (cmd === "") { setState("listening"); say(`Yes, ${OWNER}?`); return; }
+  ask(cmd);
+}
+$("lang").onchange = () => {
+  pickVoice();
+  api("/api/settings", {lang: $("lang").value}).then(applySenses).catch(() => {});
+  if (micOn) { stopBrowserMic(); startBrowserMic(); }
+};
+reactor.onclick = () => {
+  hush();
+  if (serverListening) { api("/api/settings", {awake: true}).then(applySenses).catch(() => {}); return; }
+  awakeUntil = Date.now() + 10000; setState("listening"); startBrowserMic();
+};
+if (!SR) statusEl.textContent = "Typing works; background listening uses your laptop's mic";
 connect();
 </script>
 </body>
